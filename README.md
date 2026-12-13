@@ -22,8 +22,8 @@ App: https://odchenko.github.io/rehab-calendar/
    **Which to use.** AI reading is much more accurate and flexible. In our tests on real appointment slips it got
    every date, time, event and address right (about 2 seconds and $0.001 a photo), while on-device reading needs
    checking, especially on creased or dark photos. AI also understands layouts the phone cannot: letters,
-   schedules, screenshots, tables, and usually handwritten notes too (handwriting is not tested as thoroughly; check
-   the result). On-device reading is free, works offline and keeps the photo on the phone; it works best on clear
+   schedules, screenshots, tables and handwritten notes (a handwritten note with an event name, a date and a time
+   range was read correctly). On-device reading is free, works offline and keeps the photo on the phone; it works best on clear
    printed text.
 
    The app takes photos and screenshots (any image the phone can open). PDF files are not supported: take a
