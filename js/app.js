@@ -138,6 +138,7 @@ function updateStatus(r) {
 }
 
 function statusText(r) {
+  if (r.status === 'done' && r.added) return t('inCalendar');
   if (r.status === 'done') return (r.data?.source === 'ai' ? t('readDoneAi') : t('readDone')) + (r.aiError ? ` — ${r.aiError}` : '');
   if (r.status === 'failed') return `${t('readFailed')}${r.error ? ` (${r.error})` : ''}`;
   if (r.status === 'queued') return t('reading');
@@ -147,11 +148,8 @@ function statusText(r) {
 function render() {
   const root = $('#receipts');
   root.replaceChildren(...receipts.map(renderCard));
-  const n = allEvents().length;
   $('#actionBar').hidden = !receipts.some((r) => r.data);
-  $('#addGoogleBtn').textContent = t('addToGoogle', n);
-  $('#addGoogleBtn').disabled = !n;
-  $('#icsBtn').disabled = !n;
+  refreshCount();
 }
 
 function input(value, { flag, type = 'text', onchange, list, label, cls = '' }) {
@@ -160,10 +158,12 @@ function input(value, { flag, type = 'text', onchange, list, label, cls = '' }) 
   return el('label', { class: cls }, el('span', {}, label), i);
 }
 
+// Receipts already added to Google count no more: the button then says so and stays off until something new comes.
 function refreshCount() {
-  const n = allEvents().length;
-  $('#addGoogleBtn').textContent = t('addToGoogle', n);
-  $('#addGoogleBtn').disabled = $('#icsBtn').disabled = !n;
+  const n = allEvents().length, all = allEvents({ includeAdded: true }).length;
+  $('#addGoogleBtn').textContent = !n && all ? t('allAdded') : t('addToGoogle', n);
+  $('#addGoogleBtn').disabled = !n;
+  $('#icsBtn').disabled = !all;
 }
 
 function renderCard(r) {
@@ -173,7 +173,7 @@ function renderCard(r) {
     el('img', { class: 'thumb', src: r.url, alt: '', onclick: () => { $('#photoBig').src = r.url; $('#photoDlg').showModal(); } }),
     el('div', { class: 'card-status' },
       el('div', { class: 'name' }, r.file.name || 'photo'),
-      el('div', { class: 'status-text muted' }, statusText(r)),
+      el('div', { class: r.added ? 'status-text added' : 'status-text muted' }, statusText(r)),
       busy ? el('div', { class: 'progress' }, el('i', { style: `width:${Math.round(r.progress * 100)}%` })) : null,
       el('div', { class: 'card-btns' },
         el('button', { type: 'button', disabled: busy, onclick: () => { r.aiError = undefined; runOcr(r); render(); } }, t('reread')),
@@ -183,6 +183,8 @@ function renderCard(r) {
     ),
   );
   const card = el('article', { class: 'card', 'data-rid': r.id }, head);
+  // Changing a receipt that was already added makes it addable again (capture: runs before the count refresh).
+  card.addEventListener('input', () => { if (r.added) { r.added = false; const st = $('.status-text', card); st.className = 'status-text muted'; st.textContent = statusText(r); } }, true);
   if (!r.data) return card;
   const d = r.data;
   card.append(el('p', { class: 'muted' }, t('reviewHint')));
@@ -206,6 +208,7 @@ function renderCard(r) {
     type: 'button', class: 'secondary add-row',
     onclick: () => {
       const last = d.items[d.items.length - 1];
+      r.added = false;
       d.items.push({ date: last?.date || d.date || '', start: '', end: '', procedure: '', flags: { start: true, procedure: true } });
       render();
     },
@@ -222,12 +225,12 @@ function renderDatalists() {
 }
 
 // ---------- events out ----------
-function allEvents() {
+function allEvents({ includeAdded = false } = {}) {
   const out = [];
   // Clinic phones: from this receipt, else another photo, else remembered from earlier receipts.
   const anyPhones = receipts.find((r) => r.data?.phones?.length)?.data.phones || store.get('phones', []);
   for (const r of receipts) {
-    if (!r.data) continue;
+    if (!r.data || (r.added && !includeAdded)) continue;
     const d = r.data;
     const receipt = d.source !== 'ai';
     const phones = d.phones?.length ? d.phones : receipt ? anyPhones : [];
@@ -249,8 +252,9 @@ function allEvents() {
 
 // End time is optional (most receipts print only the start); if given it must be after the start.
 const rowOk = (date, it) => !!(date && it.start && it.procedure.trim() && (!it.end || it.end > it.start));
+const incompleteReceipt = (r) => r.data.items.some((it) => !rowOk(r.data.multiDate ? it.date : r.data.date, it));
 function incomplete() {
-  return receipts.some((r) => r.data && r.data.items.some((it) => !rowOk(r.data.multiDate ? it.date : r.data.date, it)));
+  return receipts.some((r) => r.data && !r.added && incompleteReceipt(r));
 }
 
 function rememberConfirmed(events) {
@@ -263,31 +267,33 @@ function rememberConfirmed(events) {
 async function addToGoogle() {
   const events = allEvents();
   if (!events.length) return;
-  if (incomplete()) return msg(t('invalid'), 'error');
+  const bar = $('#barMsg');
+  if (incomplete()) return msg(t('invalid'), 'error', bar);
   const s = settings();
-  if (!s.clientId) return msg(t('needClientId'), 'error');
+  if (!s.clientId) return msg(t('needClientId'), 'error', bar);
   const btn = $('#addGoogleBtn');
   btn.disabled = true;
-  msg(t('adding'));
+  msg(t('adding'), '', bar);
   try {
     await gcal.signIn(s.clientId);
     const { added, skipped } = await gcal.addEvents(events, +s.reminder || REMINDER_MINUTES);
     rememberConfirmed(events);
+    for (const r of receipts) if (r.data && !incompleteReceipt(r)) r.added = true;
     let text = t('added', added, skipped);
     try { const n = await gcal.cleanupPast(); if (n) text += ' ' + t('cleaned', n); } catch (e) { console.warn('cleanup', e); }
-    msg(text, 'ok');
+    render();
+    msg(text, 'ok', bar);
     const first = events.map((e) => e.date).sort()[0];
-    $('#globalMsg').append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
+    bar.append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
   } catch (e) {
     console.error(e);
-    msg(t('errGoogle') + (e?.message || e), 'error');
-  } finally {
-    btn.disabled = false;
+    msg(t('errGoogle') + (e?.message || e), 'error', bar);
+    refreshCount();
   }
 }
 
 function downloadIcs() {
-  const events = allEvents();
+  const events = allEvents({ includeAdded: true });
   if (!events.length) return;
   if (incomplete()) return msg(t('invalid'), 'error');
   const blob = new Blob([buildIcs(events, +settings().reminder || REMINDER_MINUTES)], { type: 'text/calendar;charset=utf-8' });

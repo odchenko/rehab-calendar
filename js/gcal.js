@@ -2,6 +2,7 @@
 // Events created here carry extendedProperties.private.rehabApp = '1' and the APP_MARKER in the description,
 // so the app (and apps-script/cleanup.gs) only ever touch their own events.
 import { TIMEZONE, APP_MARKER } from '../config.js';
+import { similarity } from './parser.js';
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
@@ -75,7 +76,8 @@ export async function addEvents(events, reminderMinutes) {
   for (const d of dates) existing.push(...(await listOwn(localToISO(d, '00:00'), localToISO(d, '23:59'))));
   for (const e of events) {
     const startISO = localToISO(e.date, e.start);
-    const dup = existing.some((x) => x.summary === e.summary && new Date(x.start?.dateTime).getTime() === new Date(startISO).getTime());
+    // The same receipt scanned twice: same start time and the same (or nearly the same, if re-read differently) name.
+    const dup = existing.some((x) => new Date(x.start?.dateTime).getTime() === new Date(startISO).getTime() && similarity(x.summary || '', e.summary) >= 0.6);
     if (dup) { skipped++; continue; }
     await api(API, {
       method: 'POST',
@@ -90,6 +92,7 @@ export async function addEvents(events, reminderMinutes) {
       }),
     });
     added++;
+    existing.push({ summary: e.summary, start: { dateTime: startISO } });
   }
   return { added, skipped };
 }

@@ -37,6 +37,8 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .msg { padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 .msg.error { border-color: var(--err); color: var(--err); }
 .msg.ok { border-color: var(--accent); }
+.action-bar .msg { margin: 0 auto; }
+.status-text.added { color: var(--accent); font-weight: 600; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; margin: 14px 0; }
 .card-head { display: flex; gap: 12px; align-items: flex-start; }
 .thumb { width: 72px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; flex: none; }
