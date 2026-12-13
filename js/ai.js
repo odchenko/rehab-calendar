@@ -42,7 +42,7 @@ const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${St
 export async function readWithAI(file, { key, model, knownProcedures = [], knownAddresses = [], translate = true }) {
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Rehab Calendar' },
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Snap to Calendar' },
     body: JSON.stringify({
       model,
       temperature: 0,

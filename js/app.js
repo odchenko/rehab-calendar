@@ -128,11 +128,18 @@ function snapBatchNames() {
     const best = addrs.map((k) => [similarity(a, k), k]).sort((x, y) => y[0] - x[0])[0];
     if (best && best[0] >= 0.7) r.data.address = best[1];
   }
-  const canon = trustedNames(store.get('procs', []), done.flatMap((r) => r.data.items.map((it) => it.procedure)));
+  const canon = trustedNames(store.get('procs', []), done.flatMap((r) => r.data.items.map((it) => it.original || it.procedure)));
   for (const r of done) for (const it of r.data.items) {
-    if (it.edited || canon.includes(it.procedure)) continue;
+    if (it.edited || it.original || canon.includes(it.procedure)) continue;
     const s = snapProcedure(it.procedure, canon);
     if (s.snapped) { it.procedure = s.name; it.flags.procedure = !s.sure; }
+  }
+  // Names the user gave a calendar title in Remembered names: use the title, keep the name read.
+  const tr = store.get('translations', {});
+  for (const r of done) for (const it of r.data.items) {
+    if (it.edited || it.original) continue;
+    const title = tr[it.procedure.trim().toLowerCase()];
+    if (title && title !== it.procedure) { it.original = it.procedure; it.procedure = title; }
   }
 }
 
@@ -263,6 +270,7 @@ function allEvents({ includeAdded = false } = {}) {
       const desc = [
         d.blockStart && d.blockEnd ? `${t('visit')}: ${d.blockStart}–${d.blockEnd}` : '',
         it.notes || '',
+        it.original && !String(it.notes || '').includes(it.original) ? `${t('originalName')}: ${it.original}` : '',
         phones.length ? `${receipt ? t('descCancel') : t('phones')}: ${phones.join(', ')}` : '',
       ].filter(Boolean).join('\n');
       out.push({ date, start: it.start, end: it.end || '', summary: it.procedure.trim(), location: d.address || (receipt ? store.get('addrs', [])[0] || '' : ''), description: desc });
@@ -436,9 +444,49 @@ function openSettings() {
   $('#colorPick').replaceChildren(...COLORS.map(([id, name, hex]) => el('label', { title: name },
     el('input', { type: 'radio', name: 'evColor', value: id, checked: id === s.color, 'aria-label': id ? name : t('colorDefault') }),
     el('span', { class: id ? '' : 'none', style: hex ? `background:${hex}` : false }))));
-  $('#learnedList').replaceChildren(...[...store.get('procs', []), ...store.get('addrs', [])].map((v) => el('li', {}, v)));
+  renderLearnedCount();
   msg('', '', $('#settingsMsg'));
   $('#settingsDlg').showModal();
+}
+
+function renderLearnedCount() {
+  $('#learnedInfo').textContent = t('learnedCount', store.get('procs', []).length, store.get('addrs', []).length);
+}
+
+// ---------- remembered names ----------
+// The phone matches what it reads to these names; a name can carry the title the event gets in the calendar.
+const delBtn = () => el('button', { type: 'button', class: 'del', title: t('delete'), 'aria-label': t('delete'), onclick: (e) => e.currentTarget.parentElement.remove() }, '×');
+const nameRow = (name, title) => el('div', { class: 'name-row' },
+  el('div', { class: 'name-fields' },
+    el('label', {}, el('span', {}, t('nameAsRead')), el('input', { type: 'text', class: 'n-name', value: name, spellcheck: 'false' })),
+    el('label', {}, el('span', {}, t('nameInCalendar')), el('input', { type: 'text', class: 'n-title', value: title, placeholder: t('sameAsRead') }))),
+  delBtn());
+const addrRow = (a) => el('div', { class: 'name-row' },
+  el('input', { type: 'text', class: 'n-addr', value: a, placeholder: t('location'), 'aria-label': t('location'), spellcheck: 'false' }),
+  delBtn());
+
+function openNames() {
+  const tr = store.get('translations', {});
+  $('#nameRows').replaceChildren(...store.get('procs', []).map((n) => nameRow(n, tr[n.toLowerCase()] || '')));
+  $('#addrRows').replaceChildren(...store.get('addrs', []).map(addrRow));
+  msg('', '', $('#namesMsg'));
+  $('#namesDlg').showModal();
+}
+
+function saveNames(e) {
+  e.preventDefault();
+  const uniq = (xs) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
+  const rows = [...$('#nameRows').children].map((r) => [r.querySelector('.n-name').value.trim(), r.querySelector('.n-title').value.trim()]).filter(([n]) => n);
+  const oldNames = new Set(store.get('procs', []).map((n) => n.toLowerCase()));
+  // Keep translations of names that are not in this list (none normally); replace the rest with what is on screen.
+  const tr = Object.fromEntries(Object.entries(store.get('translations', {})).filter(([k]) => !oldNames.has(k)));
+  for (const [n, title] of rows) if (title && title !== n) tr[n.toLowerCase()] = title;
+  store.set('procs', uniq(rows.map(([n]) => n)));
+  store.set('addrs', uniq([...$('#addrRows').querySelectorAll('.n-addr')].map((i) => i.value.trim())));
+  store.set('translations', tr);
+  renderDatalists(); renderLearnedCount();
+  $('#namesDlg').close();
+  msg(t('namesSaved'), 'ok', $('#settingsMsg'));
 }
 
 async function saveSettings() {
@@ -500,7 +548,14 @@ function init() {
   $('#saveSettings').addEventListener('click', saveSettings);
   $('#addGoogleBtn').addEventListener('click', addToGoogle);
   $('#icsBtn').addEventListener('click', downloadIcs);
-  $('#forgetBtn').addEventListener('click', () => { store.set('procs', []); store.set('addrs', []); store.set('translations', {}); renderDatalists(); $('#learnedList').replaceChildren(); msg(t('forgotten'), 'ok', $('#settingsMsg')); });
+  $('#forgetBtn').addEventListener('click', () => {
+    if (!confirm(t('confirmForget'))) return;
+    store.set('procs', []); store.set('addrs', []); store.set('translations', {}); renderDatalists(); renderLearnedCount(); msg(t('forgotten'), 'ok', $('#settingsMsg'));
+  });
+  $('#editNamesBtn').addEventListener('click', openNames);
+  $('#addNameBtn').addEventListener('click', () => { $('#nameRows').append(nameRow('', '')); $('#nameRows').lastElementChild.querySelector('input').focus(); });
+  $('#addAddrBtn').addEventListener('click', () => { $('#addrRows').append(addrRow('')); $('#addrRows').lastElementChild.querySelector('input').focus(); });
+  $('#saveNames').addEventListener('click', saveNames);
   $('#signInBtn').addEventListener('click', async () => {
     const id = $('#setClientId').value.trim() || settings().clientId;
     if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));

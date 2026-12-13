@@ -184,7 +184,18 @@ fieldset small { font-size: .78rem; }
 .settings label.check { display: flex; gap: 10px; align-items: flex-start; color: var(--ink); font-size: .88rem; }
 .settings label.check input { width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; flex: none; accent-color: var(--accent); }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; }
-.learned { margin: 0; padding-left: 18px; font-size: .88rem; max-height: 140px; overflow: auto; }
+.learned-info { margin: 0; font-size: .9rem; }
+button.secondary.danger { border-color: var(--line); color: var(--err); }
+.names h3 { margin: 4px 0 -6px; font-size: .78rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.name-rows { display: grid; gap: 8px; }
+.name-row { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 12px; background: var(--field); }
+.name-row > input, .name-fields { flex: 1; min-width: 0; }
+.name-fields { display: grid; gap: 6px; }
+.name-row input { background: var(--card); }
+.name-fields label { display: grid; gap: 3px; font-size: .75rem; color: var(--muted); }
+.name-row .del { margin-top: 19px; }
+.name-row .del { flex: none; height: 44px; width: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); color: var(--err); font-size: 1.3rem; line-height: 1; }
+.names .add-row { margin-top: 0; }
 .color-field { display: grid; gap: 8px; font-size: .82rem; color: var(--muted); }
 .swatches { display: flex; flex-wrap: wrap; gap: 10px; }
 .swatches label { display: block; }

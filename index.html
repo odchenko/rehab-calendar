@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Rehab Calendar</title>
+  <title>Snap to Calendar</title>
   <meta name="theme-color" content="#0f766e">
   <meta name="description" content="Photo of an appointment or any document with dates → Google Calendar events. Reads on the device.">
   <link rel="manifest" href="manifest.webmanifest">
@@ -11,14 +11,14 @@
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Rehab Calendar">
+  <meta name="apple-mobile-web-app-title" content="Snap Calendar">
   <link rel="stylesheet" href="styles.css">
   <script src="vendor/tesseract.min.js" defer></script>
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <header class="top">
-    <h1 data-i18n="title">Rehab → Calendar</h1>
+    <h1 data-i18n="title">Snap → Calendar</h1>
     <div class="top-actions">
       <button id="listBtn" class="chip list-chip" type="button">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm-2 7h14v11H5V9Zm2 2v2h2v-2H7Zm4 0v2h6v-2h-6Zm-4 4v2h2v-2H7Zm4 0v2h6v-2h-6Z"/></svg>
@@ -79,6 +79,27 @@
     </section>
   </dialog>
 
+  <dialog id="namesDlg">
+    <form method="dialog" class="settings names">
+      <div class="dlg-head">
+        <h2 data-i18n="learned">Remembered names</h2>
+        <button value="cancel" class="dlg-x" aria-label="Close">×</button>
+      </div>
+      <p class="muted small-text" data-i18n="namesHint"></p>
+      <h3 data-i18n="eventNames">Events</h3>
+      <div id="nameRows" class="name-rows"></div>
+      <button id="addNameBtn" type="button" class="secondary add-row" data-i18n="addName">+ Add name</button>
+      <h3 data-i18n="addresses">Addresses</h3>
+      <div id="addrRows" class="name-rows"></div>
+      <button id="addAddrBtn" type="button" class="secondary add-row" data-i18n="addAddress">+ Add address</button>
+      <p id="namesMsg" class="msg" hidden></p>
+      <div class="settings-actions">
+        <button value="cancel" class="secondary" data-i18n="close">Close</button>
+        <button id="saveNames" value="save" class="primary" data-i18n="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="settingsDlg">
     <form method="dialog" class="settings">
       <div class="dlg-head">
@@ -117,8 +138,12 @@
       </fieldset>
       <fieldset>
         <legend data-i18n="learned">Remembered names</legend>
-        <ul id="learnedList" class="learned"></ul>
-        <button id="forgetBtn" type="button" class="secondary" data-i18n="forget">Forget</button>
+        <small class="muted" data-i18n="learnedHint"></small>
+        <p id="learnedInfo" class="learned-info"></p>
+        <div class="row-btns">
+          <button id="editNamesBtn" type="button" class="secondary" data-i18n="editNames">Edit names</button>
+          <button id="forgetBtn" type="button" class="secondary danger" data-i18n="forget">Forget all</button>
+        </div>
       </fieldset>
       <p id="settingsMsg" class="msg" hidden></p>
       <p class="muted small-text version">Version <span id="appVer"></span></p>

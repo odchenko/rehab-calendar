@@ -1,16 +1,111 @@
-# Rehab Calendar
+# Snap to Calendar
 
-Installable web app (PWA): photograph a clinic appointment receipt, check the recognised table, and add each
-procedure to Google Calendar with a reminder. Past events created by the app are cleaned up automatically.
+A phone app (installable web app, PWA) that turns a photo of an appointment slip, or any document with dates,
+into Google Calendar events with a reminder.
 
-- OCR runs on the device (Tesseract.js, bundled in `vendor/`). No backend, no tracking.
-- Optional AI reader through OpenRouter with the user's own key: reads any document with dates (several events,
-  several days); used on tap, or for every new photo if turned on in Settings, with on-device reading as fallback.
+App: https://odchenko.github.io/rehab-calendar/
+
+## How it works
+
+1. **Add photos.** Take a photo or pick several from the gallery. On Android you can also share photos into the app
+   from the gallery or a messenger.
+2. **Reading.** The photo is read in one of two ways:
+   - **On the phone (default, free, offline).** Text recognition (Tesseract.js) runs on the device and a parser finds
+     the date, times, event names and address. It is tuned for printed appointment slips. Without AI it also uses
+     the names it remembered from earlier slips to fix reading errors.
+   - **With AI (optional).** The photo goes to an AI model through OpenRouter, which reads any document with dates
+     (several events, several days) and can translate event names into English.
+3. **Check.** Each event becomes a row: date, start, optional end, name, address. Fields the app had to guess are
+   yellow. Rows whose time has already passed are red and are not added.
+4. **Add.** One tap adds every event to Google Calendar with a reminder (1 hour by default). Events that are
+   already in the calendar are skipped, so scanning the same slip twice creates no duplicates.
+   Without Google there is a **Download .ics** button (for Apple Calendar or any other calendar app).
+5. **My events.** A list of the upcoming events the app created, synced with Google Calendar. Delete one or all.
+6. **Cleanup.** Events the app created are removed after they end: in the app when you use it, and every hour by an
+   optional Google Apps Script in your own account.
+
+Where an event has no end time on the document, it gets only a start time.
+
+## What you need
+
+| What | Needed for | Where to put it |
+|---|---|---|
+| **Google OAuth client ID** | Adding events to Google Calendar (not needed for the .ics file) | `GOOGLE_CLIENT_ID` in `config.js`, or the app's Settings |
+| **OpenRouter API key** (optional) | Reading with AI | The app's Settings. Stored only on the phone, never in this repo |
+| **Apps Script** (optional) | Hourly cleanup of past events | Your own script.google.com project, code from `apps-script/cleanup.gs` |
+
+### Google Calendar: client ID
+
+Google asks every app that writes to a calendar for its own client ID. It is free and is not a secret (it only
+works from the site's own address), so it can live in `config.js`.
+
+1. Open https://console.cloud.google.com, create a project.
+2. Enable **Google Calendar API**.
+3. **Google Auth Platform** (OAuth consent screen): app name, your email, audience **External**.
+   Under **Audience → Test users** add the Google account that will use the app.
+4. **Clients → Create client**: type **Web application**, **Authorized JavaScript origins**: the site origin, for
+   example `https://<user>.github.io` (no path, no trailing slash); add `http://localhost:8080` for local testing.
+5. Copy the client ID into `config.js` (`GOOGLE_CLIENT_ID`), or paste it in the app: ⚙ Settings → Google OAuth
+   client ID → Save.
+
+On first sign-in Google shows "Google hasn't verified this app": that is expected for a personal app, press
+**Continue**. The app asks only for `calendar.events` and writes to the primary calendar.
+
+### AI reader: OpenRouter key and model
+
+1. Sign up at https://openrouter.ai and add a few dollars of credit.
+2. In OpenRouter **Settings → Privacy**, turn off anything that lets providers store or train on your data.
+3. **Keys → Create key**, then paste it in the app: ⚙ Settings → OpenRouter API key → Save.
+4. Use it with the **Read with AI** button on a photo, or turn on **Read every new photo with AI**.
+   If the AI fails, the phone reads the photo itself.
+
+Default model: **`google/gemini-3.5-flash-lite`** (`DEFAULT_AI_MODEL` in `config.js`; can be changed in Settings).
+Why this one:
+- reads photos of documents well: in our tests it read every slip correctly, including dates, all events and
+  the address;
+- fast (about 2 seconds a photo) and cheap (about $0.001 a photo);
+- works with `data_collection: deny`, which the app always sends, so providers may not store or train on the photo.
+  Free OpenRouter models require allowing data collection, so they cannot be used.
+
+Any OpenRouter model that accepts images and returns JSON should work.
+
+### Hourly cleanup (optional)
+
+1. https://script.google.com → **New project**, paste `apps-script/cleanup.gs`, save.
+2. Choose the function **install** → **Run** → allow access. It now runs every hour.
+3. To stop: run **uninstall**, or delete the project.
+
+It deletes only events that have already ended and carry the app's marker (`#rehab-calendar`) in the description.
+
+## Settings
+
+- Reminder (minutes before), event colour in Google Calendar.
+- Google: connect, remove past events now.
+- AI: key, model, read every photo with AI, translate names into English.
+- **Remembered names** (only needed for reading without AI): event names and addresses the app learned from
+  earlier documents. Fix or remove a wrong one, or give a name a different **Name in calendar**.
+
+## Privacy
+
+- Without AI, photos never leave the phone.
+- With AI, the photo goes to OpenRouter only when you tap Read with AI or turn on the automatic option.
+- Settings, keys, remembered names and the event list are stored only in the phone's browser storage.
+- Event writes go straight from the phone to Google Calendar. There is no server of our own.
+
+## iPhone
+
+Works in Safari (Share → Add to Home Screen). Sharing photos into the app is Android-only (iOS does not support
+it for web apps); on iPhone use **Add photos**.
+
+## Development
 
 Developer notes: [CLAUDE.md](CLAUDE.md).
 
 ```
 npm install && npm run vendor   # OCR runtime + language data -> vendor/
-npm test                        # parser tests (synthetic receipts)
+npm test                        # parser tests (synthetic documents)
 npm run serve                   # http://localhost:8080
 ```
+
+Static files, no build step. After changing app files, bump `VERSION` in `sw.js` and `APP_VERSION` in `config.js`
+so installed apps update.
