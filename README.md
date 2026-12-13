@@ -114,5 +114,5 @@ npm test                        # parser tests (synthetic documents)
 npm run serve                   # http://localhost:8080
 ```
 
-Static files, no build step. After changing app files, bump `VERSION` in `sw.js` and `APP_VERSION` in `config.js`
+Static files, no build step. After changing app files, raise the version (1.0 → 1.1 …) in both `VERSION` in `sw.js` and `APP_VERSION` in `config.js`
 so installed apps update.
