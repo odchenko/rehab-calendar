@@ -1,5 +1,8 @@
 # Snap to Calendar
 
+[![test](https://github.com/odchenko/rehab-calendar/actions/workflows/test.yml/badge.svg)](https://github.com/odchenko/rehab-calendar/actions/workflows/test.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 A phone app (installable web app, PWA) that turns a photo of anything with dates on it (a letter, an appointment
 card, a schedule, a ticket, a screenshot, a handwritten note) into Google Calendar events with a reminder.
 
@@ -118,6 +121,38 @@ It deletes only events that have already ended and carry the app's marker (`#reh
 Works in Safari (Share → Add to Home Screen). Sharing photos into the app is Android-only (iOS does not support
 it for web apps); on iPhone use **Add photos**.
 
+## Architecture
+
+A static PWA: plain ES modules, no framework and no build step, hosted on GitHub Pages. There is no server of our
+own: the phone talks to Google Calendar and (optionally) OpenRouter directly.
+
+```
+photo ─► ocr.js ─► parser.js  (built-in slip format)  ─┐
+   │        └────► general.js (keywords, any document) ─┼─► rows to check ─► gcal.js ─► Google Calendar
+   └────► ai.js (OpenRouter, any document, translation) ┘                   └► ics.js ─► .ics file
+```
+
+| Module | Role |
+|---|---|
+| `js/app.js` | UI: state, rendering, dialogs, wiring |
+| `js/ocr.js`, `js/preprocess.js`, `js/reread.js` | On-device reading: image clean-up, Tesseract.js, re-reading a weak date line |
+| `js/parser.js` | Pure parser for the built-in slip format, tolerant of OCR noise; shared helpers |
+| `js/general.js` | Pure keyword-driven reader for any other document (dates, times, ranges, names, addresses) |
+| `js/ai.js` | AI reader: prompt, OpenRouter call, mapping the answer to the same row shape |
+| `js/gcal.js`, `js/ics.js` | Google Calendar (sign-in, add, list, delete, recolour, cleanup) and .ics export |
+| `js/store.js`, `js/i18n.js` | localStorage wrapper (everything stays on the phone) and UI strings |
+| `sw.js`, `manifest.webmanifest` | Offline app shell, updates, Android share target |
+| `apps-script/cleanup.gs` | Optional hourly cleanup of past events, in the user's own Google account |
+
+Design choices:
+- **Pure core, thin edges.** Parsing and image code has no DOM, so it runs and is tested in Node
+  (`test/*.test.mjs`, synthetic documents only).
+- **One row shape for every reader** (on-device, general, AI), so checking, adding and export do not care which
+  reader was used.
+- **No framework, no build.** The app is small; plain modules keep it fast to load, easy to host and easy to read.
+- **Private by default.** OCR runs on the device; nothing is sent anywhere unless the user turns on AI or adds
+  events to Google. Real documents never enter the repository.
+
 ## Development
 
 Developer notes: [CLAUDE.md](CLAUDE.md).
@@ -133,3 +168,7 @@ npm run set-version -- 1.1      # new version in sw.js and config.js
 Static files, no build step. After changing app files, raise the version with `npm run set-version -- <x.y>`
 (it sets `VERSION` in `sw.js`, which makes installed apps update, and `APP_VERSION` in `config.js`; `npm test`
 fails if they differ). GitHub Actions runs lint and tests on every push.
+
+## License
+
+[MIT](LICENSE)
