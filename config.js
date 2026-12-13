@@ -3,5 +3,5 @@
 export const GOOGLE_CLIENT_ID = '898414488804-p3jorcote3q16084sus9abqgsaquecsd.apps.googleusercontent.com';
 export const TIMEZONE = 'Europe/Helsinki';
 export const REMINDER_MINUTES = 60;
-export const DEFAULT_AI_MODEL = 'google/gemini-3.1-flash-lite';
+export const DEFAULT_AI_MODEL = 'google/gemini-3.5-flash-lite';
 export const APP_MARKER = '#rehab-calendar'; // in every event description; the cleanup script looks for it

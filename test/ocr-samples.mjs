@@ -48,7 +48,7 @@ for (const f of files) for (const [dname, dfn] of Object.entries(distort)) {
   for (const it of p.items) console.log(`  ${it.start}${it.flags.start ? '?' : ' '} - ${it.end}${it.flags.end ? '?' : ' '}  ${it.procedure}${it.flags.procedure ? ' ?' : ''}`);
   const e = expected[f];
   if (e) {
-    const got = { date: p.date, blockStart: p.blockStart, blockEnd: p.blockEnd, items: p.items.map((i) => [i.start, i.end, i.procedure]) };
+    const got = { date: p.date, blockStart: p.blockStart, blockEnd: p.blockEnd, items: p.items.map((i) => [i.start, i.procedure]) };
     const ok = JSON.stringify(got) === JSON.stringify({ date: e.date, blockStart: e.blockStart, blockEnd: e.blockEnd, items: e.items });
     console.log(ok ? '  OK: matches expected' : '  MISMATCH vs expected:\n  ' + JSON.stringify(e.items));
     if (!ok) fails++;

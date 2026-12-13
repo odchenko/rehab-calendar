@@ -3,6 +3,7 @@
 // parseReceipt(text, { knownProcedures }) -> {
 //   date: 'YYYY-MM-DD' | '', blockStart: 'HH:MM' | '', blockEnd: 'HH:MM' | '', address: string,
 //   items: [{ start, end, procedure, flags: { start?, end?, procedure? } }],   // flags = "please check"
+//   end is '' : the receipt prints only start times, so no end is invented (event = start time only).
 //   flags: { date?, blockStart?, blockEnd? }, warnings: [string]
 // }
 
@@ -219,16 +220,12 @@ export function parseReceipt(text, { knownProcedures = [], knownAddresses = [] }
     }
   }
   if (!isNaN(lo) && items.length && items[0].startMin !== lo) items[0].flags.start = true;
-  res.items = items.map((it, k) => {
-    const nx = items[k + 1]?.startMin;
-    const endMin = nx !== undefined && nx > it.startMin ? nx : !isNaN(hi) && hi > it.startMin ? hi : (it.startMin ?? 0) + 30;
-    return {
-      start: it.startMin !== undefined && !isNaN(it.startMin) ? fromMin(it.startMin) : '',
-      end: it.startMin !== undefined && !isNaN(it.startMin) ? fromMin(endMin) : '',
-      procedure: it.procedure,
-      flags: { ...it.flags, end: k === items.length - 1 ? !!res.flags.blockEnd : !!items[k + 1]?.flags.start },
-    };
-  });
+  res.items = items.map((it) => ({
+    start: it.startMin !== undefined && !isNaN(it.startMin) ? fromMin(it.startMin) : '',
+    end: '',
+    procedure: it.procedure,
+    flags: { ...it.flags, end: false },
+  }));
   if (!items.length) res.warnings.push('items');
   // Clinic phones from the "cancel 24h ahead" note (used in the event description).
   res.phones = [...new Set((text.match(/\+\d{3}\s?\d{3}\s?\d{5}/g) || []).map((x) => x.replace(/\s/g, '').replace(/^(\+\d{3})/, '$1 ')))];
@@ -288,12 +285,6 @@ export function mergeParses(parses) {
       const fix = oneDigitFix(it.start, lo, hi, k === 0 && !prev);
       if (fix) it.start = fix;
     }
-  });
-  // Recompute ends after merging.
-  best.items.forEach((it, k) => {
-    const nx = best.items[k + 1];
-    if (nx && nx.start > it.start) { it.end = nx.start; it.flags.end = !!nx.flags.start; }
-    else if (!nx && best.blockEnd > it.start) { it.end = best.blockEnd; it.flags.end = !!best.flags.blockEnd; }
   });
   best.warnings = best.warnings.filter((w) => !(w === 'date' && best.date));
   return best;

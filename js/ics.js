@@ -33,7 +33,7 @@ export function buildIcs(events, reminderMinutes) {
       `UID:${hash(e.date + e.start + e.summary)}-${e.date.replace(/-/g, '')}@rehab-calendar`,
       `DTSTAMP:${stamp}`,
       `DTSTART;TZID=${TIMEZONE}:${dt(e.date, e.start)}`,
-      `DTEND;TZID=${TIMEZONE}:${dt(e.date, e.end)}`,
+      ...(e.end ? [`DTEND;TZID=${TIMEZONE}:${dt(e.date, e.end)}`] : []), // no DTEND = starts at a moment, no duration
       `SUMMARY:${esc(e.summary)}`,
       ...(e.location ? [`LOCATION:${esc(e.location)}`] : []),
       `DESCRIPTION:${esc(`${e.description || ''}\n\n${APP_MARKER}`.trim())}`,

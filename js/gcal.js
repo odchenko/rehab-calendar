@@ -67,7 +67,7 @@ async function listOwn(timeMin, timeMax) {
   return out;
 }
 
-// events: [{ date, start, end, summary, location, description }]; returns { added, skipped }.
+// events: [{ date, start, end?, summary, location, description }]; no end = event at the start time only; returns { added, skipped }.
 export async function addEvents(events, reminderMinutes) {
   let added = 0, skipped = 0;
   const dates = [...new Set(events.map((e) => e.date))];
@@ -84,7 +84,7 @@ export async function addEvents(events, reminderMinutes) {
         location: e.location || undefined,
         description: `${e.description || ''}\n\n${APP_MARKER}`.trim(),
         start: { dateTime: `${e.date}T${e.start}:00`, timeZone: TIMEZONE },
-        end: { dateTime: `${e.date}T${e.end}:00`, timeZone: TIMEZONE },
+        end: { dateTime: `${e.date}T${e.end || e.start}:00`, timeZone: TIMEZONE },
         reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: reminderMinutes }] },
         extendedProperties: { private: { rehabApp: '1' } },
       }),

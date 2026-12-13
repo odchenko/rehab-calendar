@@ -23,6 +23,7 @@ const settings = () => ({
   reminder: store.get('reminder', REMINDER_MINUTES),
   aiKey: store.get('aiKey', ''),
   aiModel: store.get('aiModel', DEFAULT_AI_MODEL),
+  aiAuto: store.get('aiAuto', false), // read every new photo with AI first (needs a key)
 });
 const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []) });
 
@@ -43,7 +44,7 @@ function addFiles(files) {
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|heic|heif|webp)$/i.test(file.name)) continue;
     const r = { id: nextId++, file, url: URL.createObjectURL(file), status: 'queued', progress: 0 };
     receipts.push(r);
-    runOcr(r);
+    readNew(r);
   }
   render();
 }
@@ -60,6 +61,12 @@ async function ensureDecodable(r) {
   r.url = URL.createObjectURL(r.file);
   const img = document.querySelector(`[data-rid="${r.id}"] .thumb`);
   if (img) img.src = r.url;
+}
+
+// New photos: AI first when the user turned that on (falls back to on-device reading if AI fails), else on-device.
+function readNew(r) {
+  const s = settings();
+  if (s.aiKey && s.aiAuto) runAi(r, { fallback: true }); else runOcr(r);
 }
 
 function runOcr(r) {
@@ -79,18 +86,23 @@ function runOcr(r) {
   });
 }
 
-async function runAi(r) {
+function runAi(r, { fallback = false } = {}) {
   const s = settings();
-  r.error = undefined;
-  try {
-    await ensureDecodable(r);
-    r.status = 'readingAi'; render();
-    r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, ...known() });
-    r.status = 'done';
-  } catch (e) {
-    console.error(e);
-    r.status = 'failed'; r.error = t('errAi') + (e?.message || e);
-  }
+  r.status = 'queued'; r.error = undefined; r.aiError = undefined; r.progress = 0;
+  queue = queue.then(async () => {
+    if (!receipts.includes(r)) return;
+    try {
+      await ensureDecodable(r);
+      r.status = 'readingAi'; render();
+      r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, ...known() });
+      r.status = 'done';
+    } catch (e) {
+      console.error(e);
+      if (fallback) { r.aiError = t('errAi') + (e?.message || e); render(); runOcr(r); return; }
+      r.status = 'failed'; r.error = t('errAi') + (e?.message || e);
+    }
+    render();
+  });
   render();
 }
 
@@ -104,7 +116,7 @@ function updateStatus(r) {
 }
 
 function statusText(r) {
-  if (r.status === 'done') return t('readDone');
+  if (r.status === 'done') return (r.data?.source === 'ai' ? t('readDoneAi') : t('readDone')) + (r.aiError ? ` — ${r.aiError}` : '');
   if (r.status === 'failed') return `${t('readFailed')}${r.error ? ` (${r.error})` : ''}`;
   if (r.status === 'queued') return t('reading');
   return t(r.status);
@@ -142,7 +154,7 @@ function renderCard(r) {
       el('div', { class: 'status-text muted' }, statusText(r)),
       busy ? el('div', { class: 'progress' }, el('i', { style: `width:${Math.round(r.progress * 100)}%` })) : null,
       el('div', { class: 'card-btns' },
-        el('button', { type: 'button', disabled: busy, onclick: () => { runOcr(r); render(); } }, t('reread')),
+        el('button', { type: 'button', disabled: busy, onclick: () => { r.aiError = undefined; runOcr(r); render(); } }, t('reread')),
         s.aiKey ? el('button', { type: 'button', disabled: busy, onclick: () => runAi(r) }, t('readAi')) : null,
         el('button', { type: 'button', onclick: () => { receipts.splice(receipts.indexOf(r), 1); URL.revokeObjectURL(r.url); render(); } }, t('remove')),
       ),
@@ -153,13 +165,14 @@ function renderCard(r) {
   const d = r.data;
   card.append(el('p', { class: 'muted' }, t('reviewHint')));
   card.append(el('div', { class: 'fields' },
-    input(d.date, { type: 'date', flag: d.flags?.date, label: t('date'), onchange: (v) => (d.date = v) }),
+    d.multiDate ? null : input(d.date, { type: 'date', flag: d.flags?.date, label: t('date'), onchange: (v) => (d.date = v) }),
     input(d.address, { flag: !d.address, label: t('location'), list: 'addrList', onchange: (v) => (d.address = v) }),
   ));
   const items = el('div', { class: 'items' });
   if (!d.items.length) items.append(el('p', { class: 'muted' }, t('noItems')));
   d.items.forEach((it, k) => {
-    items.append(el('div', { class: 'item' },
+    items.append(el('div', { class: d.multiDate ? 'item dated' : 'item' },
+      d.multiDate ? input(it.date, { type: 'date', flag: it.flags?.date, label: t('date'), onchange: (v) => (it.date = v) }) : null,
       input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), onchange: (v) => (it.start = v) }),
       input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), onchange: (v) => (it.end = v) }),
       input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => (it.procedure = v) }),
@@ -171,7 +184,7 @@ function renderCard(r) {
     type: 'button', class: 'secondary add-row',
     onclick: () => {
       const last = d.items[d.items.length - 1];
-      d.items.push({ start: last?.end || d.blockStart || '', end: d.blockEnd || '', procedure: '', flags: { procedure: true } });
+      d.items.push({ date: last?.date || d.date || '', start: '', end: '', procedure: '', flags: { start: true, procedure: true } });
       render();
     },
   }, t('addRow')));
@@ -194,13 +207,17 @@ function allEvents() {
   for (const r of receipts) {
     if (!r.data) continue;
     const d = r.data;
+    const receipt = d.source !== 'ai';
+    const phones = d.phones?.length ? d.phones : receipt ? anyPhones : [];
     for (const it of d.items) {
-      if (!d.date || !it.start || !it.end || !it.procedure.trim() || it.end <= it.start) continue;
+      const date = d.multiDate ? it.date : d.date;
+      if (!rowOk(date, it)) continue;
       const desc = [
-        d.blockStart && d.blockEnd ? `${d.blockStart}–${d.blockEnd}` : '',
-        (d.phones?.length ? d.phones : anyPhones).length ? `${t('descCancel')}: ${(d.phones?.length ? d.phones : anyPhones).join(', ')}` : t('descCancel'),
+        d.blockStart && d.blockEnd ? `${t('visit')}: ${d.blockStart}–${d.blockEnd}` : '',
+        it.notes || '',
+        phones.length ? `${receipt ? t('descCancel') : t('phones')}: ${phones.join(', ')}` : '',
       ].filter(Boolean).join('\n');
-      out.push({ date: d.date, start: it.start, end: it.end, summary: it.procedure.trim(), location: d.address || store.get('addrs', [])[0] || '', description: desc });
+      out.push({ date, start: it.start, end: it.end || '', summary: it.procedure.trim(), location: d.address || (receipt ? store.get('addrs', [])[0] || '' : ''), description: desc });
     }
   }
   // Same procedure from two photos of the same receipt -> once.
@@ -208,8 +225,10 @@ function allEvents() {
   return out.filter((e) => { const k = `${e.date} ${e.start} ${e.summary}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 
+// End time is optional (most receipts print only the start); if given it must be after the start.
+const rowOk = (date, it) => !!(date && it.start && it.procedure.trim() && (!it.end || it.end > it.start));
 function incomplete() {
-  return receipts.some((r) => r.data && (!r.data.date || r.data.items.some((it) => !it.start || !it.end || !it.procedure.trim() || it.end <= it.start)));
+  return receipts.some((r) => r.data && r.data.items.some((it) => !rowOk(r.data.multiDate ? it.date : r.data.date, it)));
 }
 
 function rememberConfirmed(events) {
@@ -264,6 +283,7 @@ function openSettings() {
   $('#setClientId').disabled = !!GOOGLE_CLIENT_ID;
   $('#setAiKey').value = s.aiKey;
   $('#setAiModel').value = s.aiModel;
+  $('#setAiAuto').checked = s.aiAuto;
   $('#learnedList').replaceChildren(...[...store.get('procs', []), ...store.get('addrs', [])].map((v) => el('li', {}, v)));
   msg('', '', $('#settingsMsg'));
   $('#settingsDlg').showModal();
@@ -274,6 +294,7 @@ function saveSettings() {
   if (!GOOGLE_CLIENT_ID) store.set('clientId', $('#setClientId').value.trim());
   store.set('aiKey', $('#setAiKey').value.trim());
   store.set('aiModel', $('#setAiModel').value.trim() || DEFAULT_AI_MODEL);
+  store.set('aiAuto', $('#setAiAuto').checked);
   applyI18n();
   render();
 }

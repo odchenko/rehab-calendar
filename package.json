@@ -6,7 +6,7 @@
   "description": "Photo of a rehab clinic receipt -> calendar (.ics). Static PWA, on-device OCR.",
   "scripts": {
     "vendor": "node tools/vendor.mjs",
-    "test": "node test/parser.test.mjs",
+    "test": "node test/parser.test.mjs && node test/ai.test.mjs",
     "ocr": "node test/ocr-samples.mjs",
     "serve": "node tools/serve.mjs"
   },

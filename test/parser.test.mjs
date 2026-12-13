@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { parseReceipt, repairTime, mergeParses } from '../js/parser.js';
 
 const t = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n', e.message); process.exitCode = 1; } };
-const rows = (p) => p.items.map((i) => [i.start, i.end, i.procedure]);
+const rows = (p) => p.items.map((i) => [i.start, i.procedure]);
 
 const clean = `UAB "Pavyzdine klinika"
 Im. k. 123456789
@@ -29,7 +29,7 @@ t('clean receipt', () => {
   assert.equal(p.date, '2031-03-07');
   assert.equal(p.blockStart, '09:00'); assert.equal(p.blockEnd, '11:00');
   assert.equal(p.address, 'J. Pavyzdzio g. 12-4, Helsinki');
-  assert.deepEqual(rows(p), [['09:00', '09:30', 'Magnetoterapija 10 kartu'], ['09:30', '10:15', 'Masazas nugaros'], ['10:15', '11:00', 'Kineziterapija grupine +laz']]);
+  assert.deepEqual(rows(p), [['09:00', 'Magnetoterapija 10 kartu'], ['09:30', 'Masazas nugaros'], ['10:15', 'Kineziterapija grupine +laz']]);
   assert.ok(p.items.every((i) => !i.flags.start));
 });
 
@@ -49,7 +49,7 @@ Kvitas Nr, 4/56
 2031-02-21`;
   const p = parseReceipt(noisy);
   assert.equal(p.date, '2031-03-07');
-  assert.deepEqual(rows(p), [['15:30', '16:30', 'Vonia 5 kartai'], ['16:30', '18:00', 'Reabilitacija StimaWel +laz'], ['18:00', '18:30', 'Reabilitacija MAS']]);
+  assert.deepEqual(rows(p), [['15:30', 'Vonia 5 kartai'], ['16:30', 'Reabilitacija StimaWel +laz'], ['18:00', 'Reabilitacija MAS']]);
   assert.equal(p.items[1].flags.start, true, 'repaired time is flagged for review');
 });
 
@@ -58,7 +58,7 @@ t('unreadable time is guessed and flagged', () => {
   assert.equal(p.items.length, 2);
   assert.equal(p.items[1].flags.start, true);
   assert.ok(p.items[1].start > '10:40' && p.items[1].start < '11:40');
-  assert.equal(p.items[1].end, '11:40');
+  assert.equal(p.items[1].end, '', 'no end is invented');
 });
 
 t('footer print date is ignored', () => {
@@ -82,19 +82,19 @@ t('mergeParses fills flagged fields from another pass', () => {
   const a = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 10:40 iki 11:40\nU.sakymo laikas: 10:40\nProc A\nU.sakymo laikas: ?? \nProc B`);
   const b = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 10:40 iki 11:40\nU.sakymo laikas: 10:40\nProc A\nU.sakymo laikas: 11:10\nProc B`);
   const m = mergeParses([a, b]);
-  assert.deepEqual(rows(m), [['10:40', '11:10', 'Proc A'], ['11:10', '11:40', 'Proc B']]);
+  assert.deepEqual(rows(m), [['10:40', 'Proc A'], ['11:10', 'Proc B']]);
 });
 
 t('out-of-block time is repaired by one digit and flagged', () => {
   const a = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 15:30 iki 18:30\nU.sakymo laikas: 15:30\nProc A\nU.sakymo laikas: 11:30\nProc B\nU.sakymo laikas: 18:00\nProc C`);
   const m = mergeParses([a]);
-  assert.deepEqual(rows(m), [['15:30', '16:30', 'Proc A'], ['16:30', '18:00', 'Proc B'], ['18:00', '18:30', 'Proc C']]);
+  assert.deepEqual(rows(m), [['15:30', 'Proc A'], ['16:30', 'Proc B'], ['18:00', 'Proc C']]);
   assert.equal(m.items[1].flags.start, true);
 });
 
 t('times drifted to neighbouring lines (curled receipt) are assigned in order', () => {
   const p = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 08:00 iki 10:10\n------------------ 08:00\nU.sakymo laikas:\nProc A 08:30\nU.sakymo laikas:\nProc B\n09:40\nU.sakymo laikas:\nProc C\n-----------\nJei negalesite atvykti`);
-  assert.deepEqual(rows(p), [['08:00', '08:30', 'Proc A'], ['08:30', '09:40', 'Proc B'], ['09:40', '10:10', 'Proc C']]);
+  assert.deepEqual(rows(p), [['08:00', 'Proc A'], ['08:30', 'Proc B'], ['09:40', 'Proc C']]);
   assert.ok(p.items.every((i) => !i.flags.start));
 });
 

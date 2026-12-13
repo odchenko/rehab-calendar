@@ -1,17 +1,28 @@
-// Optional AI reader via OpenRouter. Only runs when the user taps "Read with AI" and has saved their own key.
+// Optional AI reader via OpenRouter. Runs only with the user's own key (stored on the phone), either when they tap
+// "Read with AI" or, if they turned it on in Settings, for every new photo.
+// Works for any document with appointments (receipts, letters, referral slips, schedules), not just one format.
 // The photo goes to OpenRouter with data_collection: 'deny' (providers that store/train on data are excluded).
 import { loadBitmap } from './ocr.js';
-import { bestAddress, snapProcedure, cleanProcedure } from './parser.js';
+import { bestAddress, snapProcedure } from './parser.js';
 
-const PROMPT = `This is a photo of a rehabilitation clinic appointment receipt ("Priminimas").
-It may be tilted or curled, and other receipts may overlap it: read ONLY the receipt whose "Priminimas" header is most fully visible.
+const prompt = (today) => `Find every appointment, visit, procedure or other dated event in this photo of a document
+(appointment receipt, reminder slip, letter, referral, schedule, screenshot…). Today is ${today}.
 Return JSON only, no prose:
-{"date":"YYYY-MM-DD","blockStart":"HH:MM","blockEnd":"HH:MM","address":"street, city as printed","phones":["+NNN ..."],
- "items":[{"start":"HH:MM","procedure":"name exactly as printed"}]}
-- date = "U.sakymo data" (NOT the print date near "Kvitas Nr.").
-- blockStart/blockEnd = "Laikas: HH:MM iki HH:MM".
-- items = every "U.sakymo laikas: HH:MM" followed by the procedure name on the next line, in order.
-- Keep the receipt's spelling (no diacritics added). If a value is unreadable use "".`;
+{"events":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM or \\"\\"","title":"...","location":"...","notes":"..."}],
+ "phones":["phone numbers to call to cancel or change, as printed"]}
+Rules:
+- One entry per event. Several procedures with their own times = several entries.
+- start = the time printed for that event. end ONLY if the document prints an end for THAT event
+  (e.g. "10:00-10:45", "until 11:00" right next to it). Otherwise end = "". Never compute or guess an end.
+- A time range for the whole visit (e.g. "Laikas: 15:30 iki 18:30" above a list of procedures) is NOT the end of the
+  last procedure: leave end "" and put the range in notes.
+- Ignore dates/times of printing, issue, payment, receipt numbers and cash register lines.
+- On a clinic reminder receipt ("Priminimas"): date = "U.sakymo data"; each "U.sakymo laikas: HH:MM" is a start,
+  the procedure name is on the next line.
+- If the year is missing, use the next such date on or after today. 24-hour times.
+- title = what the event is, as printed (keep the original language and spelling, no added diacritics), short.
+- location = address or room as printed, "" if none. notes = other useful details (doctor, room, what to bring), short.
+- If several documents overlap, read only the one most fully visible. Unreadable value = "".`;
 
 async function photoDataUrl(file) {
   const bmp = await loadBitmap(file, 2000);
@@ -22,6 +33,8 @@ async function photoDataUrl(file) {
   return c.toDataURL('image/jpeg', 0.88);
 }
 
+const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
 export async function readWithAI(file, { key, model, knownProcedures = [], knownAddresses = [] }) {
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
@@ -31,28 +44,44 @@ export async function readWithAI(file, { key, model, knownProcedures = [], known
       temperature: 0,
       response_format: { type: 'json_object' },
       provider: { data_collection: 'deny' },
-      messages: [{ role: 'user', content: [{ type: 'text', text: PROMPT }, { type: 'image_url', image_url: { url: await photoDataUrl(file) } }] }],
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt(localToday()) }, { type: 'image_url', image_url: { url: await photoDataUrl(file) } }] }],
     }),
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body?.error?.message || `HTTP ${res.status}`);
-  const txt = body.choices?.[0]?.message?.content || '';
+  return fromAiJson(body.choices?.[0]?.message?.content || '', { knownProcedures, knownAddresses });
+}
+
+// AI answer -> the same shape the OCR parser returns (see parser.js), plus a date per item.
+export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [] } = {}) {
   const j = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
-  const hm = (s) => (/^\d{1,2}:\d{2}$/.test(s || '') ? s.padStart(5, '0') : '');
-  const items = (j.items || []).map((it) => ({ start: hm(it.start), procedure: snapProcedure(cleanProcedure(it.procedure || ''), knownProcedures).name }));
+  const hm = (s) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(s || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
+  const ymd = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '');
+  const events = (Array.isArray(j.events) ? j.events : Array.isArray(j.items) ? j.items : [])
+    .map((e) => ({ date: ymd(e.date || j.date), start: hm(e.start), end: hm(e.end), title: String(e.title || e.procedure || '').trim(), location: String(e.location || '').trim(), notes: String(e.notes || '').trim() }))
+    .filter((e) => e.date || e.start || e.title);
+  events.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+  const dates = [...new Set(events.map((e) => e.date).filter(Boolean))];
+  const locs = events.map((e) => e.location).filter(Boolean);
   const out = {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(j.date || '') ? j.date : '',
-    blockStart: hm(j.blockStart), blockEnd: hm(j.blockEnd),
-    address: bestAddress([j.address || ''].filter(Boolean), knownAddresses),
-    phones: Array.isArray(j.phones) ? j.phones : [],
+    source: 'ai',
+    date: dates.length === 1 ? dates[0] : '',
+    multiDate: dates.length > 1,
+    blockStart: '', blockEnd: '',
+    address: locs.length ? bestAddress(locs, knownAddresses) || locs[0] : '',
+    phones: Array.isArray(j.phones) ? j.phones.map(String).filter(Boolean) : [],
     flags: {}, warnings: [],
-    items: items.map((it, k) => ({
-      start: it.start,
-      end: items[k + 1]?.start || hm(j.blockEnd),
-      procedure: it.procedure,
-      flags: { start: !it.start, end: false, procedure: !it.procedure },
-    })),
+    items: events.map((e) => {
+      const procedure = e.title ? snapProcedure(e.title, knownProcedures).name : '';
+      return {
+        date: e.date, start: e.start,
+        end: e.end && e.end > e.start ? e.end : '',
+        procedure, notes: e.notes,
+        flags: { date: !e.date, start: !e.start, end: false, procedure: !procedure },
+      };
+    }),
   };
-  out.flags.date = !out.date; out.flags.blockStart = !out.blockStart; out.flags.blockEnd = !out.blockEnd;
+  out.flags.date = !out.multiDate && !out.date;
+  if (!out.items.length) out.warnings.push('items');
   return out;
 }

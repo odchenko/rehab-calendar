@@ -11,7 +11,7 @@ Past events created by the app are deleted automatically (in-app on use + hourly
 - The repo is public (GitHub Pages): keep clinic-specific procedure lists and addresses out of the code;
   the app learns them on the device (localStorage).
 - OCR runs on the device (Tesseract.js, vendored in `vendor/`, no CDN). The optional AI reader (OpenRouter)
-  sends the photo only when the user taps it, with the user's own key stored in localStorage, `data_collection: deny`.
+  sends the photo only when the user taps it or turns on "read every new photo with AI", with the user's own key stored in localStorage, `data_collection: deny`.
 - Never commit API keys. The Google OAuth client ID in `config.js` is public by design.
 
 ## Receipt format (thermal printer, no diacritics)
@@ -26,7 +26,8 @@ U.sakymo laikas:          HH:MM    <- repeated: procedure start
 Jei negalesite atvykti ... 24 val. telefonu +NNN ..., +NNN ...
 Kvitas Nr. ... / print date / EKA / Saugos modulio ID   <- ignore
 ```
-Event end = next procedure's start; the last one ends at the block end ("iki"). User can edit everything.
+The receipt prints only start times: events get no end (start time only) unless a document prints one for that
+event; the visit block goes into the description. User can edit everything (end is optional).
 OCR noise is expected ("U.sakymo"/"Užsakymo"/"U,sakyno", "+laz"→"+1az", "16:30"→"6230"); the parser repairs
 times using the block range and ascending order, and flags guessed fields for review.
 
