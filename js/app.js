@@ -218,9 +218,9 @@ function renderCard(r) {
   d.items.forEach((it, k) => {
     const past = isPast(d.multiDate ? it.date : d.date, it);
     items.append(el('div', { class: `${d.multiDate ? 'item dated' : 'item'}${past ? ' past' : ''}` },
-      d.multiDate ? input(it.date, { type: 'date', flag: it.flags?.date, label: t('date'), onchange: (v) => (it.date = v) }) : null,
-      input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), onchange: (v) => (it.start = v) }),
-      input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), onchange: (v) => (it.end = v) }),
+      d.multiDate ? input(it.date, { type: 'date', flag: it.flags?.date, label: t('date'), cls: 'f-date', onchange: (v) => (it.date = v) }) : null,
+      input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), cls: 'f-start', onchange: (v) => (it.start = v) }),
+      input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), cls: 'f-end', onchange: (v) => (it.end = v) }),
       input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => { it.procedure = v; it.edited = true; } }),
       el('button', { type: 'button', class: 'del', title: t('delRow'), 'aria-label': t('delRow'), onclick: () => { d.items.splice(k, 1); render(); } }, '×'),
       past ? el('p', { class: 'past-note' }, t('pastRow')) : null,

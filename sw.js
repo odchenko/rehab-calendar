@@ -1,5 +1,5 @@
 // Offline support. App shell is precached; the big OCR files (vendor/) are cached the first time they load.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'manifest.webmanifest',
   'js/app.js', 'js/i18n.js', 'js/store.js', 'js/parser.js', 'js/preprocess.js', 'js/ocr.js', 'js/ai.js', 'js/gcal.js', 'js/ics.js', 'js/reread.js',
   'vendor/tesseract.min.js', 'icons/icon-192.png'];

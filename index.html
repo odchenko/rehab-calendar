@@ -56,8 +56,7 @@
     <button id="icsBtn" class="secondary" type="button" data-i18n="downloadIcs">Download .ics file</button>
   </footer>
 
-  <p class="privacy muted" data-i18n="privacy"></p>
-  <p class="privacy muted">Version <span id="appVer"></span></p>
+  <p class="app-foot" data-i18n="privacy"></p>
 
   <dialog id="photoDlg" class="photo-dlg">
     <form method="dialog"><button class="close-x" aria-label="Close">×</button></form>
@@ -66,12 +65,14 @@
 
   <dialog id="upcomingDlg">
     <section id="upcoming" class="upcoming">
-      <div class="upcoming-head">
+      <div class="dlg-head">
         <h2 data-i18n="upcoming">Upcoming</h2>
         <form method="dialog"><button class="dlg-x" aria-label="Close">×</button></form>
       </div>
-      <p id="syncInfo" class="muted small-text"></p>
-      <button id="syncBtn" type="button" class="secondary small" data-i18n="sync">Sync</button>
+      <div class="sync-row">
+        <p id="syncInfo" class="muted small-text"></p>
+        <button id="syncBtn" type="button" class="secondary small" data-i18n="sync">Sync</button>
+      </div>
       <p id="upcomingMsg" class="msg" role="status" hidden></p>
       <div id="upcomingList"></div>
       <button id="deleteAllBtn" type="button" class="danger-link" data-i18n="deleteAll" hidden>Delete all upcoming events</button>
@@ -80,7 +81,10 @@
 
   <dialog id="settingsDlg">
     <form method="dialog" class="settings">
-      <h2 data-i18n="settings">Settings</h2>
+      <div class="dlg-head">
+        <h2 data-i18n="settings">Settings</h2>
+        <button value="cancel" class="dlg-x" aria-label="Close">×</button>
+      </div>
       <label><span data-i18n="reminder">Reminder, minutes before</span>
         <input id="setReminder" type="number" min="0" max="10080" step="5" inputmode="numeric">
       </label>
@@ -117,7 +121,8 @@
         <button id="forgetBtn" type="button" class="secondary" data-i18n="forget">Forget</button>
       </fieldset>
       <p id="settingsMsg" class="msg" hidden></p>
-      <div class="row-btns end">
+      <p class="muted small-text version">Version <span id="appVer"></span></p>
+      <div class="settings-actions">
         <button value="cancel" class="secondary" data-i18n="close">Close</button>
         <button id="saveSettings" value="save" class="primary" data-i18n="save">Save</button>
       </div>
