@@ -202,6 +202,8 @@ function renderCard(r) {
     ),
   );
   const card = el('article', { class: 'card', 'data-rid': r.id }, head);
+  // A date or time picked: redraw so a row that is (no longer) in the past shows it.
+  card.addEventListener('change', (e) => { if (['date', 'time'].includes(e.target.type)) render(); });
   // Changing a receipt that was already added makes it addable again (capture: runs before the count refresh).
   card.addEventListener('input', () => { if (r.added) { r.added = false; const st = $('.status-text', card); st.className = 'status-text muted'; st.textContent = statusText(r); } }, true);
   if (!r.data) return card;
@@ -214,12 +216,14 @@ function renderCard(r) {
   const items = el('div', { class: 'items' });
   if (!d.items.length) items.append(el('p', { class: 'muted' }, t('noItems')));
   d.items.forEach((it, k) => {
-    items.append(el('div', { class: d.multiDate ? 'item dated' : 'item' },
+    const past = isPast(d.multiDate ? it.date : d.date, it);
+    items.append(el('div', { class: `${d.multiDate ? 'item dated' : 'item'}${past ? ' past' : ''}` },
       d.multiDate ? input(it.date, { type: 'date', flag: it.flags?.date, label: t('date'), onchange: (v) => (it.date = v) }) : null,
       input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), onchange: (v) => (it.start = v) }),
       input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), onchange: (v) => (it.end = v) }),
       input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => { it.procedure = v; it.edited = true; } }),
       el('button', { type: 'button', class: 'del', title: t('delRow'), 'aria-label': t('delRow'), onclick: () => { d.items.splice(k, 1); render(); } }, '×'),
+      past ? el('p', { class: 'past-note' }, t('pastRow')) : null,
     ));
   });
   card.append(items);
@@ -255,7 +259,7 @@ function allEvents({ includeAdded = false } = {}) {
     const phones = d.phones?.length ? d.phones : receipt ? anyPhones : [];
     for (const it of d.items) {
       const date = d.multiDate ? it.date : d.date;
-      if (!rowOk(date, it)) continue;
+      if (!rowOk(date, it) || isPast(date, it)) continue;
       const desc = [
         d.blockStart && d.blockEnd ? `${t('visit')}: ${d.blockStart}–${d.blockEnd}` : '',
         it.notes || '',
@@ -271,7 +275,10 @@ function allEvents({ includeAdded = false } = {}) {
 
 // End time is optional (most receipts print only the start); if given it must be after the start.
 const rowOk = (date, it) => !!(date && it.start && it.procedure.trim() && (!it.end || it.end > it.start));
-const incompleteReceipt = (r) => r.data.items.some((it) => !rowOk(r.data.multiDate ? it.date : r.data.date, it));
+// A row whose date/time has already passed is not added (it would be removed again by the past-events cleanup).
+const isPast = (date, it) => !!(date && it.start && `${date}T${it.end || it.start}` <= nowLocal());
+const pastRows = () => receipts.filter((r) => r.data && !r.added).flatMap((r) => r.data.items.filter((it) => isPast(r.data.multiDate ? it.date : r.data.date, it))).length;
+const incompleteReceipt = (r) => r.data.items.some((it) => { const date = r.data.multiDate ? it.date : r.data.date; return !rowOk(date, it) && !isPast(date, it); });
 function incomplete() {
   return receipts.some((r) => r.data && !r.added && incompleteReceipt(r));
 }
@@ -287,6 +294,7 @@ function rememberConfirmed(events) {
 }
 
 async function addToGoogle() {
+  const skippedPast = pastRows();
   const events = allEvents();
   if (!events.length) return;
   const bar = $('#barMsg');
@@ -302,6 +310,7 @@ async function addToGoogle() {
     rememberConfirmed(events);
     for (const r of receipts) if (r.data && !incompleteReceipt(r)) r.added = true;
     let text = t('added', added, skipped);
+    if (skippedPast) text += ' ' + t('notAddedPast', skippedPast);
     addToUpcoming(events);
     try { const n = await gcal.cleanupPast(); if (n) text += ' ' + t('cleaned', n); } catch (e) { console.warn('cleanup', e); }
     try { await syncUpcoming(); } catch (e) { console.warn('sync', e); }

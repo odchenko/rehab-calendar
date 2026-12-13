@@ -38,6 +38,8 @@ const S = {
     myEvents: 'My events',
     deleteEvent: 'Delete from Google Calendar',
     delete: 'Delete',
+    pastRow: 'This date has already passed: it will not be added. Fix the date if it was read wrong.',
+    notAddedPast: (n) => `Not added, date already passed: ${n}.`,
     deleteAll: 'Delete all upcoming events',
     confirmDeleteAll: (n) => `Delete all ${n} upcoming events made by this app from Google Calendar?\n\nThis cannot be undone.`,
     deletedAll: (n) => `✓ Deleted ${n} event(s) from Google Calendar.`,

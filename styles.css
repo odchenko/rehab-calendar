@@ -93,6 +93,9 @@ input.flag { background: var(--warn); border-color: var(--warn-line); }
 .items { margin-top: 10px; display: grid; gap: 10px; }
 .item { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
 .item .proc { grid-column: 1 / -1; }
+.item.past { border-color: var(--err); }
+.item.past input[type=date], .item.past input[type=time] { border-color: var(--err); }
+.item .past-note { grid-column: 1 / -1; margin: 0; color: var(--err); font-size: .85rem; }
 .item.dated > label:first-child { grid-column: 1 / 3; }
 .item .del { grid-column: 3; grid-row: 1; }
 .settings label.check { display: flex; gap: 8px; align-items: flex-start; color: inherit; }

@@ -5,5 +5,5 @@ export const TIMEZONE = 'Europe/Helsinki';
 export const REMINDER_MINUTES = 60;
 export const DEFAULT_AI_MODEL = 'google/gemini-3.5-flash-lite';
 // Shown at the bottom of the screen; keep in step with VERSION in sw.js.
-export const APP_VERSION = 'v15';
+export const APP_VERSION = 'v16';
 export const APP_MARKER = '#rehab-calendar'; // in every event description; the cleanup script looks for it
