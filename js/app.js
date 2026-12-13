@@ -25,8 +25,13 @@ const settings = () => ({
   aiKey: store.get('aiKey', ''),
   aiModel: store.get('aiModel', DEFAULT_AI_MODEL),
   aiAuto: store.get('aiAuto', false), // read every new photo with AI first (needs a key)
+  color: store.get('color', '2'), // Google Calendar colorId for new events ('' = calendar colour)
   aiTranslate: store.get('aiTranslate', true), // AI: event names in English, original kept in the description
 });
+// Google Calendar's event colours (colorId -> name, swatch).
+const COLORS = [['', 'Calendar colour', ''], ['2', 'Sage', '#33b679'], ['10', 'Basil', '#0b8043'], ['7', 'Peacock', '#039be5'], ['9', 'Blueberry', '#3f51b5'],
+  ['1', 'Lavender', '#7986cb'], ['3', 'Grape', '#8e24aa'], ['4', 'Flamingo', '#e67c73'], ['11', 'Tomato', '#d50000'], ['6', 'Tangerine', '#f4511e'],
+  ['5', 'Banana', '#f6bf26'], ['8', 'Graphite', '#616161']];
 const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []) });
 
 /** @type {{id:number,file:File,url:string,status:string,progress:number,error?:string,data?:any}[]} */
@@ -293,7 +298,7 @@ async function addToGoogle() {
   msg(t('adding'), '', bar);
   try {
     await gcal.signIn(s.clientId);
-    const { added, skipped } = await gcal.addEvents(events, +s.reminder || REMINDER_MINUTES);
+    const { added, skipped } = await gcal.addEvents(events, +s.reminder || REMINDER_MINUTES, s.color);
     rememberConfirmed(events);
     for (const r of receipts) if (r.data && !incompleteReceipt(r)) r.added = true;
     let text = t('added', added, skipped);
@@ -352,6 +357,7 @@ function renderUpcoming() {
   const list = store.get('upcoming', []).filter(notPast);
   const at = store.get('syncedAt', '');
   $('#listCount').hidden = !list.length;
+  $('#deleteAllBtn').hidden = !list.length;
   $('#listCount').textContent = list.length > 99 ? '99+' : String(list.length);
   $('#syncInfo').textContent = at ? t('syncedAt', new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : t('notSynced');
   const days = new Map();
@@ -385,6 +391,21 @@ async function onDeleteEvent(e, btn) {
   }
 }
 
+async function onDeleteAll() {
+  const n = store.get('upcoming', []).filter(notPast).length;
+  if (!n || !confirm(t('confirmDeleteAll', n))) return;
+  const s = settings(), btn = $('#deleteAllBtn');
+  if (!s.clientId) return msg(t('needClientId'), 'error', $('#upcomingMsg'));
+  btn.disabled = true;
+  try {
+    await gcal.signIn(s.clientId);
+    const gone = await gcal.deleteAllUpcoming();
+    saveUpcoming([], true);
+    msg(t('deletedAll', gone), 'ok', $('#upcomingMsg'));
+  } catch (e) { console.error(e); msg(t('errGoogle') + (e?.message || e), 'error', $('#upcomingMsg')); }
+  finally { btn.disabled = false; }
+}
+
 async function onSyncClick() {
   const s = settings(), btn = $('#syncBtn');
   if (!s.clientId) return msg(t('needClientId'), 'error');
@@ -403,12 +424,18 @@ function openSettings() {
   $('#setAiModel').value = s.aiModel;
   $('#setAiAuto').checked = s.aiAuto;
   $('#setAiTranslate').checked = s.aiTranslate;
+  $('#colorPick').replaceChildren(...COLORS.map(([id, name, hex]) => el('label', { title: name },
+    el('input', { type: 'radio', name: 'evColor', value: id, checked: id === s.color, 'aria-label': id ? name : t('colorDefault') }),
+    el('span', { class: id ? '' : 'none', style: hex ? `background:${hex}` : false }))));
   $('#learnedList').replaceChildren(...[...store.get('procs', []), ...store.get('addrs', [])].map((v) => el('li', {}, v)));
   msg('', '', $('#settingsMsg'));
   $('#settingsDlg').showModal();
 }
 
-function saveSettings() {
+async function saveSettings() {
+  const oldColor = settings().color;
+  const newColor = $('#colorPick input:checked')?.value ?? oldColor;
+  store.set('color', newColor);
   store.set('reminder', Math.max(0, parseInt($('#setReminder').value, 10) || REMINDER_MINUTES));
   if (!GOOGLE_CLIENT_ID) store.set('clientId', $('#setClientId').value.trim());
   store.set('aiKey', $('#setAiKey').value.trim());
@@ -417,18 +444,44 @@ function saveSettings() {
   store.set('aiTranslate', $('#setAiTranslate').checked);
   applyI18n();
   render();
+  // New colour: repaint the events already in the calendar too.
+  if (newColor !== oldColor && store.get('upcoming', []).length && settings().clientId) {
+    try { await gcal.signIn(settings().clientId); msg(t('recolored', await gcal.recolorUpcoming(newColor)), 'ok'); }
+    catch (e) { console.error(e); msg(t('errGoogle') + (e?.message || e), 'error'); }
+  }
 }
 
 
 // ---------- wire up ----------
+// Photos shared into the app (see receiveShare in sw.js).
+let takingShared = false; // no automatic reload for a new version while shared photos are being picked up
+async function takeSharedPhotos() {
+  if (!new URLSearchParams(location.search).has('shared') || !('caches' in window)) return;
+  takingShared = true;
+  try {
+    const cache = await caches.open('share-inbox');
+    const reqs = await cache.keys(), files = [];
+    for (const req of reqs) {
+      const res = await cache.match(req);
+      const blob = await res.blob();
+      files.push(new File([blob], decodeURIComponent(res.headers.get('X-Name') || 'photo.jpg'), { type: blob.type || 'image/jpeg' }));
+    }
+    if (files.length) addFiles(files);
+    for (const req of reqs) await cache.delete(req); // only once they are on screen
+    history.replaceState(null, '', location.pathname);
+  } finally { takingShared = false; }
+}
+
 function init() {
   applyI18n();
   renderDatalists();
   render();
   renderUpcoming();
+  takeSharedPhotos().catch(console.warn);
   $('#appVer').textContent = APP_VERSION;
   setInterval(renderUpcoming, 60_000); // past procedures drop off the list
   $('#syncBtn').addEventListener('click', onSyncClick);
+  $('#deleteAllBtn').addEventListener('click', onDeleteAll);
   $('#listBtn').addEventListener('click', () => { renderUpcoming(); msg('', '', $('#upcomingMsg')); $('#upcomingDlg').showModal(); });
   $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
@@ -457,7 +510,7 @@ function init() {
       document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
     }).catch(console.warn);
     // A new version took over: reload once to show it, unless photos are being worked on.
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !receipts.length) location.reload(); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !receipts.length && !takingShared) location.reload(); });
   }
 }
 

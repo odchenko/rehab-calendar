@@ -53,6 +53,15 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .upcoming li .ev-name { flex: 1; }
 .upcoming li .ev-del { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--err); background: transparent; color: var(--err); font: inherit; font-size: .85rem; font-weight: 600; }
 #upcomingMsg { margin: 8px 0; }
+.color-field { display: grid; gap: 6px; font-size: .85rem; color: var(--muted); }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatches label { display: block; }
+.swatches input { position: absolute; opacity: 0; pointer-events: none; }
+.swatches span { display: block; width: 32px; height: 32px; border-radius: 50%; border: 2px solid transparent; outline: 1px solid var(--line); cursor: pointer; }
+.swatches span.none { background: repeating-linear-gradient(45deg, var(--card), var(--card) 4px, var(--line) 4px, var(--line) 8px); }
+.swatches input:checked + span { border-color: var(--card); outline: 3px solid var(--ink); }
+.swatches input:focus-visible + span { outline: 3px solid var(--accent); }
+.danger-link { margin-top: 16px; background: none; border: none; padding: 8px 0; color: var(--err); text-decoration: underline; font: inherit; font-size: .9rem; cursor: pointer; }
 .upcoming li .tm { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2em; }
 .small-text { font-size: .8rem; margin: 4px 0 0; }
 button.small { min-height: 36px; padding: 4px 12px; font-size: .85rem; }

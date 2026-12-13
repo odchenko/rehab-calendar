@@ -69,7 +69,7 @@ async function listOwn(timeMin, timeMax) {
 }
 
 // events: [{ date, start, end?, summary, location, description }]; no end = event at the start time only; returns { added, skipped }.
-export async function addEvents(events, reminderMinutes) {
+export async function addEvents(events, reminderMinutes, colorId = '') {
   let added = 0, skipped = 0;
   const dates = [...new Set(events.map((e) => e.date))];
   const existing = [];
@@ -88,6 +88,7 @@ export async function addEvents(events, reminderMinutes) {
         start: { dateTime: `${e.date}T${e.start}:00`, timeZone: TIMEZONE },
         end: { dateTime: `${e.date}T${e.end || e.start}:00`, timeZone: TIMEZONE },
         reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: reminderMinutes }] },
+        ...(colorId ? { colorId } : {}),
         extendedProperties: { private: { rehabApp: '1' } },
       }),
     });
@@ -127,6 +128,25 @@ export async function deleteEvent(e) {
   try { await api(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
   catch (err) { if (!/not found|deleted|HTTP 404|HTTP 410/i.test(err.message)) throw err; }
   return true;
+}
+
+// Give this app's upcoming events another colour ('' = the calendar's own colour). Returns how many changed.
+export async function recolorUpcoming(colorId) {
+  const now = new Date();
+  const items = await listOwn(now.toISOString(), new Date(now.getTime() + 400 * 864e5).toISOString());
+  for (const x of items) await api(`${API}/${encodeURIComponent(x.id)}`, { method: 'PATCH', body: JSON.stringify({ colorId: colorId || null }) });
+  return items.length;
+}
+
+// Delete all of this app's events that have not ended yet. Returns how many.
+export async function deleteAllUpcoming() {
+  const now = new Date();
+  const items = await listOwn(now.toISOString(), new Date(now.getTime() + 400 * 864e5).toISOString());
+  for (const x of items) {
+    try { await api(`${API}/${encodeURIComponent(x.id)}`, { method: 'DELETE' }); }
+    catch (err) { if (!/not found|deleted|HTTP 404|HTTP 410/i.test(err.message)) throw err; }
+  }
+  return items.length;
 }
 
 // Delete this app's events that have already ended (looks back one year).
