@@ -10,11 +10,14 @@ App: https://odchenko.github.io/rehab-calendar/
 1. **Add photos.** Take a photo or pick several from the gallery. On Android you can also share photos into the app
    from the gallery or a messenger.
 2. **Reading.** The photo is read in one of two ways:
-   - **On the phone (default, free, offline).** Text recognition (Tesseract.js) runs on the device and a parser finds
-     the date, times, event names and address. It is tuned for printed appointment slips. Without AI it also uses
-     the names it remembered from earlier slips to fix reading errors.
-   - **With AI (optional).** The photo goes to an AI model through OpenRouter, which reads any document with dates
-     (several events, several days) and can translate event names into English.
+   - **On the phone (default, free, offline).** Text recognition (Tesseract.js) runs on the device. The app then
+     finds dates, times, event names and the address using **keywords**: words like "Date:", "Time:", "to",
+     month and weekday names. They are English by default and can be changed to any language in Settings.
+     It also remembers event names from earlier documents and uses them to fix reading errors.
+     One printed appointment-slip format is built in.
+   - **With AI (optional).** The photo goes to an AI model through OpenRouter, which reads any document with dates,
+     in any language (several events, several days), and can translate event names into English.
+     Keywords and remembered names are not needed for it.
 3. **Check.** Each event becomes a row: date, start, optional end, name, address. Fields the app had to guess are
    yellow. Rows whose time has already passed are red and are not added.
 4. **Add.** One tap adds every event to Google Calendar with a reminder (1 hour by default). Events that are
@@ -82,8 +85,12 @@ It deletes only events that have already ended and carry the app's marker (`#reh
 - Reminder (minutes before), event colour in Google Calendar.
 - Google: connect, remove past events now.
 - AI: key, model, read every photo with AI, translate names into English.
-- **Remembered names** (only needed for reading without AI): event names and addresses the app learned from
-  earlier documents. Fix or remove a wrong one, or give a name a different **Name in calendar**.
+- **Reading without AI → Names and keywords** (not needed when reading with AI):
+  - **Keywords**, comma-separated, in the language of your documents: words before a date, before a time,
+    between start and end time, before an address, lines to skip, weekday names, the 12 month names.
+    **Reset keywords to English** restores the defaults.
+  - **Remembered event names and addresses** learned from earlier documents. Fix or remove a wrong one, or give a
+    name a different **Name in calendar**.
 
 ## Privacy
 

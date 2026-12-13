@@ -18,10 +18,15 @@ t('any document: several dates, explicit end kept, bad end dropped', () => {
 });
 
 t('translation: English name, original kept in the notes', () => {
-  const j = '{"events":[{"date":"2031-03-07","start":"09:00","end":"","title":"Vertikali vonia 5 kartai","title_en":"Vertical bath (5 sessions)","location":"","notes":""}]}';
+  const j = '{"events":[{"date":"2031-03-07","start":"09:00","end":"","title":"Physiotherapie 5 Sitzungen","title_en":"Physiotherapy (5 sessions)","location":"","notes":""}]}';
   const d = fromAiJson(j, { translate: true });
-  assert.equal(d.items[0].procedure, 'Vertical bath (5 sessions)');
-  assert.equal(d.items[0].original, 'Vertikali vonia 5 kartai');
-  assert.match(d.items[0].notes, /Original: Vertikali vonia 5 kartai/);
-  assert.equal(fromAiJson(j).items[0].procedure, 'Vertikali vonia 5 kartai');
+  assert.equal(d.items[0].procedure, 'Physiotherapy (5 sessions)');
+  assert.equal(d.items[0].original, 'Physiotherapie 5 Sitzungen');
+  assert.match(d.items[0].notes, /Original: Physiotherapie 5 Sitzungen/);
+  assert.equal(fromAiJson(j).items[0].procedure, 'Physiotherapie 5 Sitzungen');
+});
+
+t('a whole-visit range is not the end of a single event', () => {
+  const d = fromAiJson('{"events":[{"date":"2031-03-07","start":"16:20","end":"17:00","title":"Massage","notes":"Visit 16:20 to 17:00"},{"date":"2031-03-08","start":"10:00","end":"10:45","title":"Doctor","notes":"Room 4"}]}');
+  assert.deepEqual(d.items.map((i) => [i.start, i.end]), [['16:20', ''], ['10:00', '10:45']]);
 });

@@ -14,15 +14,16 @@ Rules:
 - One entry per event. Several procedures with their own times = several entries.
 - start = the time printed for that event. end ONLY if the document prints an end for THAT event
   (e.g. "10:00-10:45", "until 11:00" right next to it). Otherwise end = "". Never compute or guess an end.
-- A time range for the whole visit (e.g. "Laikas: 15:30 iki 18:30" above a list of procedures) is NOT the end of the
-  last procedure: leave end "" and put the range in notes.
+- A time range for the whole visit printed on its own line, apart from the events' own times (e.g. "Visit: 15:30 to
+  18:30"), is NOT an event's end, even when there is only one event and its start equals the range start: leave
+  end "" and put the range in notes.
 - Ignore dates/times of printing, issue, payment, receipt numbers and cash register lines.
-- On a clinic reminder receipt ("Priminimas"): date = "U.sakymo data"; each "U.sakymo laikas: HH:MM" is a start,
-  the procedure name is on the next line.
+- A label with a time on one line and the event name on the next line belong together (start + title).
+- The date may be printed once for the whole document (e.g. "Appointment date: …"): use it for every event.
 - If the year is missing, use the next such date on or after today. 24-hour times.
 - title = what the event is, as printed (keep the original language and spelling, no added diacritics), short.
-- title_en = the title translated into plain English (what the procedure is, e.g. "Vertical bath (5 sessions)");
-  keep brand and device names (StimaWel, MAS, TLK…) as they are; same as title if it is already English.
+- title_en = the title translated into plain English (what the event is, e.g. "Physiotherapy (5 sessions)");
+  keep brand, device and code names as they are; same as title if it is already English.
 - location = address or room as printed, "" if none. notes = other useful details (doctor, room, what to bring),
   short, fully in English (e.g. "Visit 08:00 to 10:10").
 - If several documents overlap, read only the one most fully visible. Unreadable value = "".`;
@@ -56,6 +57,10 @@ export async function readWithAI(file, { key, model, knownProcedures = [], known
   return fromAiJson(body.choices?.[0]?.message?.content || '', { knownProcedures, knownAddresses, translate });
 }
 
+// The AI sometimes still takes a whole-visit range ("Visit 16:20 to 17:00", in its notes) as the event's own end.
+const isVisitRange = (e) => [...e.notes.matchAll(/(\d{1,2})[:.](\d{2})\s*(?:-|–|—|to|until|till)\s*(\d{1,2})[:.](\d{2})/gi)]
+  .some((m) => `${m[1].padStart(2, '0')}:${m[2]}` === e.start && `${m[3].padStart(2, '0')}:${m[4]}` === e.end);
+
 // AI answer -> the same shape the OCR parser returns (see parser.js), plus a date per item.
 export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [], translate = false } = {}) {
   const j = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
@@ -81,7 +86,7 @@ export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [], tra
       const procedure = en || original;
       return {
         date: e.date, start: e.start,
-        end: e.end && e.end > e.start ? e.end : '',
+        end: e.end && e.end > e.start && !isVisitRange(e) ? e.end : '',
         procedure, original: en ? original : '',
         notes: [en ? `Original: ${original}` : '', e.notes].filter(Boolean).join('\n'),
         flags: { date: !e.date, start: !e.start, end: false, procedure: !procedure },

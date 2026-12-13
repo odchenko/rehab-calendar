@@ -5,6 +5,7 @@ import { snapProcedure, trustedNames, similarity } from './parser.js';
 import { readWithAI } from './ai.js';
 import * as gcal from './gcal.js';
 import { buildIcs } from './ics.js';
+import { DEFAULT_KEYWORDS, KEYWORD_KINDS, normalizeKeywords } from './general.js';
 import { GOOGLE_CLIENT_ID, REMINDER_MINUTES, DEFAULT_AI_MODEL, APP_VERSION } from '../config.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -32,7 +33,7 @@ const settings = () => ({
 const COLORS = [['', 'Calendar colour', ''], ['2', 'Sage', '#33b679'], ['10', 'Basil', '#0b8043'], ['7', 'Peacock', '#039be5'], ['9', 'Blueberry', '#3f51b5'],
   ['1', 'Lavender', '#7986cb'], ['3', 'Grape', '#8e24aa'], ['4', 'Flamingo', '#e67c73'], ['11', 'Tomato', '#d50000'], ['6', 'Tangerine', '#f4511e'],
   ['5', 'Banana', '#f6bf26'], ['8', 'Graphite', '#616161']];
-const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []) });
+const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []), keywords: normalizeKeywords(store.get('keywords', DEFAULT_KEYWORDS)) });
 
 /** @type {{id:number,file:File,url:string,status:string,progress:number,error?:string,data?:any}[]} */
 const receipts = [];
@@ -84,7 +85,7 @@ function runOcr(r) {
     try {
       await ensureDecodable(r);
       r.data = await readReceipt(r.file, { ...known(), onStatus: (key, p) => { r.status = key; if (p != null) r.progress = p; updateStatus(r); } });
-      if (!r.data.address) r.data.address = store.get('addrs', [])[0] || '';
+      if (!r.data.address && !r.data.source) r.data.address = store.get('addrs', [])[0] || ''; // built-in receipt format: the clinic's address
       r.status = 'done';
       snapBatchNames();
     } catch (e) {
@@ -262,7 +263,7 @@ function allEvents({ includeAdded = false } = {}) {
   for (const r of receipts) {
     if (!r.data || (r.added && !includeAdded)) continue;
     const d = r.data;
-    const receipt = d.source !== 'ai';
+    const receipt = !d.source; // the built-in receipt format (not AI, not the general reader)
     const phones = d.phones?.length ? d.phones : receipt ? anyPhones : [];
     for (const it of d.items) {
       const date = d.multiDate ? it.date : d.date;
@@ -465,7 +466,13 @@ const addrRow = (a) => el('div', { class: 'name-row' },
   el('input', { type: 'text', class: 'n-addr', value: a, placeholder: t('location'), 'aria-label': t('location'), spellcheck: 'false' }),
   delBtn());
 
+function renderKeywords(kw) {
+  $('#kwFields').replaceChildren(...KEYWORD_KINDS.map((k) => el('label', {}, el('span', {}, t('kw_' + k)),
+    el('input', { type: 'text', 'data-kw': k, value: kw[k].join(', '), spellcheck: 'false', autocomplete: 'off' }))));
+}
+
 function openNames() {
+  renderKeywords(normalizeKeywords(store.get('keywords', DEFAULT_KEYWORDS)));
   const tr = store.get('translations', {});
   $('#nameRows').replaceChildren(...store.get('procs', []).map((n) => nameRow(n, tr[n.toLowerCase()] || '')));
   $('#addrRows').replaceChildren(...store.get('addrs', []).map(addrRow));
@@ -475,6 +482,9 @@ function openNames() {
 
 function saveNames(e) {
   e.preventDefault();
+  const kw = Object.fromEntries([...$('#kwFields').querySelectorAll('input')].map((i) => [i.dataset.kw, i.value.split(',').map((x) => x.trim()).filter(Boolean)]));
+  if (kw.months.length !== 12) return msg(t('kwMonths'), 'error', $('#namesMsg'));
+  store.set('keywords', kw);
   const uniq = (xs) => [...new Map(xs.filter(Boolean).map((x) => [x.toLowerCase(), x])).values()];
   const rows = [...$('#nameRows').children].map((r) => [r.querySelector('.n-name').value.trim(), r.querySelector('.n-title').value.trim()]).filter(([n]) => n);
   const oldNames = new Set(store.get('procs', []).map((n) => n.toLowerCase()));
@@ -556,6 +566,7 @@ function init() {
   $('#addNameBtn').addEventListener('click', () => { $('#nameRows').append(nameRow('', '')); $('#nameRows').lastElementChild.querySelector('input').focus(); });
   $('#addAddrBtn').addEventListener('click', () => { $('#addrRows').append(addrRow('')); $('#addrRows').lastElementChild.querySelector('input').focus(); });
   $('#saveNames').addEventListener('click', saveNames);
+  $('#kwResetBtn').addEventListener('click', () => renderKeywords(DEFAULT_KEYWORDS));
   $('#signInBtn').addEventListener('click', async () => {
     const id = $('#setClientId').value.trim() || settings().clientId;
     if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));

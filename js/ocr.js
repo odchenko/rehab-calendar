@@ -1,6 +1,7 @@
 // On-device OCR: image file -> preprocess (js/preprocess.js) -> Tesseract.js (vendored, no CDN) -> parse.
 import { fromRGBA, toRGBA, prepare } from './preprocess.js';
 import { parseReceipt, mergeParses } from './parser.js';
+import { parseGeneral } from './general.js';
 import { rereadDate } from './reread.js';
 
 let workerPromise = null;
@@ -52,7 +53,7 @@ function grayToCanvas(img) {
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 // onStatus(key, progress0to1)
-export async function readReceipt(file, { knownProcedures, knownAddresses, onStatus } = {}) {
+export async function readReceipt(file, { knownProcedures, knownAddresses, keywords, onStatus } = {}) {
   onStatus?.('preparing', 0.05);
   const workerP = getWorker(onStatus); // start loading in parallel with preprocessing
   const bmp = await loadBitmap(file);
@@ -67,13 +68,15 @@ export async function readReceipt(file, { knownProcedures, knownAddresses, onSta
     await tick();
     const canvas = grayToCanvas(variants[names[i]]);
     const { data } = await worker.recognize(canvas, {}, { blocks: true });
-    parses.push(parseReceipt(data.text, { knownProcedures, knownAddresses }));
+    // The built-in receipt format first; any other document: the general reader with the user's keywords.
+    const r = parseReceipt(data.text, { knownProcedures, knownAddresses });
+    parses.push(r.items.length ? r : parseGeneral(data.text, { keywords, knownProcedures, knownAddresses }));
     passes.push({ canvas, data });
   }
   const p = mergeParses(parses);
   // The date's last digits are sometimes dropped: re-read only that line.
   for (const ps of passes) {
-    if (p.date) break;
+    if (p.date || p.source === 'general') break;
     const d = await rereadDate(worker, ps.canvas, ps.data, ps.canvas.width);
     if (d) { p.date = d; p.flags.date = false; p.warnings = p.warnings.filter((w) => w !== 'date'); }
   }

@@ -308,6 +308,13 @@ function oneDigitFix(hm, lo, hi, allowLo) {
 // Combine several OCR passes of the same photo: take the parse with the most "sure" fields,
 // then fill its flagged fields from other passes where those are sure.
 export function mergeParses(parses) {
+  // Prefer the built-in receipt format when any pass found it; the general reader otherwise.
+  if (parses.some((p) => !p.source && p.items.length)) parses = parses.filter((p) => !p.source);
+  if (parses.every((p) => p.source === 'general')) {
+    const best = structuredClone([...parses].sort((a, b) => b.items.length - a.items.length || (b.date ? 1 : 0) - (a.date ? 1 : 0))[0]);
+    if (!best.address) best.address = parses.map((p) => p.address).find(Boolean) || '';
+    return best;
+  }
   const score = (p) => (p.date ? 3 : 0) + (p.blockStart && !p.flags.blockStart ? 2 : 0) + (p.blockEnd && !p.flags.blockEnd ? 2 : 0)
     + p.items.reduce((s, it) => s + 2 + (it.flags.start ? 0 : 2) + (it.flags.procedure ? 0 : 1), 0);
   const sorted = [...parses].sort((a, b) => score(b) - score(a));

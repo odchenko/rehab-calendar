@@ -33,7 +33,8 @@ times using the block range and ascending order, and flags guessed fields for re
 
 ## Layout
 - `index.html`, `styles.css`, `js/app.js` (UI), `js/i18n.js` (UI strings, English only)
-- `js/parser.js` pure parser · `js/preprocess.js` pure image ops (gray arrays; same code in browser and Node)
+- `js/parser.js` pure parser for the built-in receipt format · `js/general.js` pure keyword-driven reader for any
+  other document (keywords English by default, editable in the app) · `js/preprocess.js` pure image ops (gray arrays; same code in browser and Node)
 - `js/ocr.js` Tesseract worker · `js/ai.js` OpenRouter · `js/gcal.js` Google Calendar (GIS token client)
 - `js/ics.js` .ics fallback (iPhone/Apple Calendar) · `sw.js` + `manifest.webmanifest` (installable, offline)
 - `apps-script/cleanup.gs` hourly cleanup in the user's Google account · `private/` local-only notes and user guide (gitignored)

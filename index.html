@@ -82,11 +82,15 @@
   <dialog id="namesDlg">
     <form method="dialog" class="settings names">
       <div class="dlg-head">
-        <h2 data-i18n="learned">Remembered names</h2>
+        <h2 data-i18n="noAi">Reading without AI</h2>
         <button value="cancel" class="dlg-x" aria-label="Close">×</button>
       </div>
-      <p class="muted small-text" data-i18n="namesHint"></p>
+      <h3 data-i18n="keywords">Keywords</h3>
+      <p class="muted small-text" data-i18n="keywordsHint"></p>
+      <div id="kwFields" class="kw-fields"></div>
+      <button id="kwResetBtn" type="button" class="linkish small-text" data-i18n="kwReset">Reset keywords to English</button>
       <h3 data-i18n="eventNames">Events</h3>
+      <p class="muted small-text" data-i18n="namesHint"></p>
       <div id="nameRows" class="name-rows"></div>
       <button id="addNameBtn" type="button" class="secondary add-row" data-i18n="addName">+ Add name</button>
       <h3 data-i18n="addresses">Addresses</h3>
@@ -137,11 +141,11 @@
         <small class="muted" data-i18n="aiKeyHint"></small>
       </fieldset>
       <fieldset>
-        <legend data-i18n="learned">Remembered names</legend>
+        <legend data-i18n="noAi">Reading without AI</legend>
         <small class="muted" data-i18n="learnedHint"></small>
         <p id="learnedInfo" class="learned-info"></p>
         <div class="row-btns">
-          <button id="editNamesBtn" type="button" class="secondary" data-i18n="editNames">Edit names</button>
+          <button id="editNamesBtn" type="button" class="secondary" data-i18n="editNames">Names and keywords</button>
           <button id="forgetBtn" type="button" class="secondary danger" data-i18n="forget">Forget all</button>
         </div>
       </fieldset>
