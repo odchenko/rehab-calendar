@@ -16,7 +16,7 @@ App: https://odchenko.github.io/rehab-calendar/
      It also remembers event names from earlier documents and uses them to fix reading errors.
      One printed appointment-slip format is built in.
    - **With AI (optional).** The photo goes to an AI model through OpenRouter, which reads any document with dates,
-     in any language (several events, several days), and can translate event names into English.
+     in any language (several events, several days), and can translate event names into the language you choose (English by default).
      Keywords and remembered names are not needed for it.
 3. **Check.** Each event becomes a row: date, start, optional end, name, address. Fields the app had to guess are
    yellow. Rows whose time has already passed are red and are not added.
@@ -84,7 +84,7 @@ It deletes only events that have already ended and carry the app's marker (`#reh
 
 - Reminder (minutes before), event colour in Google Calendar.
 - Google: connect, remove past events now.
-- AI: key, model, read every photo with AI, translate names into English.
+- AI: key, model, read every photo with AI, translate names, and into which language (any language; English by default).
 - **Reading without AI → Names and keywords** (not needed when reading with AI):
   - **Keywords**, comma-separated, in the language of your documents: words before a date, before a time,
     between start and end time, before an address, lines to skip, weekday names, the 12 month names.

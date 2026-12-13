@@ -135,6 +135,15 @@
         </label>
         <label class="check"><input id="setAiAuto" type="checkbox"> <span data-i18n="aiAuto"></span></label>
         <label class="check"><input id="setAiTranslate" type="checkbox"> <span data-i18n="aiTranslate"></span></label>
+        <label><span data-i18n="aiLang">Translate into</span>
+          <input id="setAiLang" type="text" list="langList" autocomplete="off" placeholder="English">
+        </label>
+        <datalist id="langList">
+          <option value="English"><option value="Ukrainian"><option value="Lithuanian"><option value="Polish"><option value="German">
+          <option value="French"><option value="Spanish"><option value="Italian"><option value="Portuguese"><option value="Latvian">
+          <option value="Estonian"><option value="Finnish"><option value="Swedish"><option value="Norwegian"><option value="Danish">
+          <option value="Dutch"><option value="Czech"><option value="Romanian"><option value="Turkish">
+        </datalist>
         <label><span data-i18n="aiModel">Model</span>
           <input id="setAiModel" type="text" autocomplete="off" spellcheck="false">
         </label>

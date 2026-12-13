@@ -30,3 +30,9 @@ t('a whole-visit range is not the end of a single event', () => {
   const d = fromAiJson('{"events":[{"date":"2031-03-07","start":"16:20","end":"17:00","title":"Massage","notes":"Visit 16:20 to 17:00"},{"date":"2031-03-08","start":"10:00","end":"10:45","title":"Doctor","notes":"Room 4"}]}');
   assert.deepEqual(d.items.map((i) => [i.start, i.end]), [['16:20', ''], ['10:00', '10:45']]);
 });
+
+t('translation into another language (title_tr), visit range in that language', () => {
+  const d = fromAiJson('{"events":[{"date":"2031-03-07","start":"16:20","end":"17:00","title":"Physiotherapie","title_tr":"Фізіотерапія","notes":"Візит з 16:20 до 17:00"}]}', { translate: true });
+  assert.equal(d.items[0].procedure, 'Фізіотерапія');
+  assert.equal(d.items[0].end, '');
+});

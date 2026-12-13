@@ -27,8 +27,11 @@ const settings = () => ({
   aiModel: store.get('aiModel', DEFAULT_AI_MODEL),
   aiAuto: store.get('aiAuto', false), // read every new photo with AI first (needs a key)
   color: store.get('color', '2'), // Google Calendar colorId for new events ('' = calendar colour)
-  aiTranslate: store.get('aiTranslate', true), // AI: event names in English, original kept in the description
+  aiTranslate: store.get('aiTranslate', true), // AI: event names translated, original kept in the description
+  aiLang: store.get('aiLang', 'English') || 'English', // the language event names are translated into
 });
+// Remembered translations / calendar names, one set per language ('translations' = English, as before).
+const trKey = () => { const l = settings().aiLang.trim().toLowerCase(); return l === 'english' ? 'translations' : `translations:${l}`; };
 // Google Calendar's event colours (colorId -> name, swatch).
 const COLORS = [['', 'Calendar colour', ''], ['2', 'Sage', '#33b679'], ['10', 'Basil', '#0b8043'], ['7', 'Peacock', '#039be5'], ['9', 'Blueberry', '#3f51b5'],
   ['1', 'Lavender', '#7986cb'], ['3', 'Grape', '#8e24aa'], ['4', 'Flamingo', '#e67c73'], ['11', 'Tomato', '#d50000'], ['6', 'Tangerine', '#f4511e'],
@@ -104,7 +107,7 @@ function runAi(r, { fallback = false } = {}) {
     try {
       await ensureDecodable(r);
       r.status = 'readingAi'; render();
-      r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, translate: s.aiTranslate, ...known() });
+      r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, translate: s.aiTranslate, lang: s.aiLang, ...known() });
       useSameTranslations(r.data);
       r.status = 'done';
     } catch (e) {
@@ -136,7 +139,7 @@ function snapBatchNames() {
     if (s.snapped) { it.procedure = s.name; it.flags.procedure = !s.sure; }
   }
   // Names the user gave a calendar title in Remembered names: use the title, keep the name read.
-  const tr = store.get('translations', {});
+  const tr = store.get(trKey(), {});
   for (const r of done) for (const it of r.data.items) {
     if (it.edited || it.original) continue;
     const title = tr[it.procedure.trim().toLowerCase()];
@@ -146,13 +149,13 @@ function snapBatchNames() {
 
 // The AI may word one translation differently on another photo ("5 sessions" / "5 times"): keep the first one.
 function useSameTranslations(d) {
-  const tr = store.get('translations', {});
+  const tr = store.get(trKey(), {});
   for (const it of d.items) {
     if (!it.original) continue;
     const k = it.original.toLowerCase();
     if (tr[k]) it.procedure = tr[k]; else tr[k] = it.procedure;
   }
-  store.set('translations', tr);
+  store.set(trKey(), tr);
 }
 
 // ---------- render ----------
@@ -293,9 +296,9 @@ function incomplete() {
 }
 
 function rememberConfirmed(events) {
-  const tr = store.get('translations', {});
+  const tr = store.get(trKey(), {});
   for (const r of receipts) for (const it of r.data?.items || []) if (it.original && it.procedure.trim()) tr[it.original.toLowerCase()] = it.procedure.trim();
-  store.set('translations', tr);
+  store.set(trKey(), tr);
   store.remember('procs', receipts.flatMap((r) => (r.data?.items || []).map((it) => it.original || it.procedure)));
   store.remember('addrs', events.map((e) => e.location));
   store.remember('phones', receipts.flatMap((r) => r.data?.phones || []), 4);
@@ -442,6 +445,7 @@ function openSettings() {
   $('#setAiModel').value = s.aiModel;
   $('#setAiAuto').checked = s.aiAuto;
   $('#setAiTranslate').checked = s.aiTranslate;
+  $('#setAiLang').value = s.aiLang;
   $('#colorPick').replaceChildren(...COLORS.map(([id, name, hex]) => el('label', { title: name },
     el('input', { type: 'radio', name: 'evColor', value: id, checked: id === s.color, 'aria-label': id ? name : t('colorDefault') }),
     el('span', { class: id ? '' : 'none', style: hex ? `background:${hex}` : false }))));
@@ -473,7 +477,7 @@ function renderKeywords(kw) {
 
 function openNames() {
   renderKeywords(normalizeKeywords(store.get('keywords', DEFAULT_KEYWORDS)));
-  const tr = store.get('translations', {});
+  const tr = store.get(trKey(), {});
   $('#nameRows').replaceChildren(...store.get('procs', []).map((n) => nameRow(n, tr[n.toLowerCase()] || '')));
   $('#addrRows').replaceChildren(...store.get('addrs', []).map(addrRow));
   msg('', '', $('#namesMsg'));
@@ -489,11 +493,11 @@ function saveNames(e) {
   const rows = [...$('#nameRows').children].map((r) => [r.querySelector('.n-name').value.trim(), r.querySelector('.n-title').value.trim()]).filter(([n]) => n);
   const oldNames = new Set(store.get('procs', []).map((n) => n.toLowerCase()));
   // Keep translations of names that are not in this list (none normally); replace the rest with what is on screen.
-  const tr = Object.fromEntries(Object.entries(store.get('translations', {})).filter(([k]) => !oldNames.has(k)));
+  const tr = Object.fromEntries(Object.entries(store.get(trKey(), {})).filter(([k]) => !oldNames.has(k)));
   for (const [n, title] of rows) if (title && title !== n) tr[n.toLowerCase()] = title;
   store.set('procs', uniq(rows.map(([n]) => n)));
   store.set('addrs', uniq([...$('#addrRows').querySelectorAll('.n-addr')].map((i) => i.value.trim())));
-  store.set('translations', tr);
+  store.set(trKey(), tr);
   renderDatalists(); renderLearnedCount();
   $('#namesDlg').close();
   msg(t('namesSaved'), 'ok', $('#settingsMsg'));
@@ -509,6 +513,7 @@ async function saveSettings() {
   store.set('aiModel', $('#setAiModel').value.trim() || DEFAULT_AI_MODEL);
   store.set('aiAuto', $('#setAiAuto').checked);
   store.set('aiTranslate', $('#setAiTranslate').checked);
+  store.set('aiLang', $('#setAiLang').value.trim() || 'English');
   applyI18n();
   render();
   // New colour: repaint the events already in the calendar too.
@@ -564,7 +569,9 @@ function init() {
   $('#icsBtn').addEventListener('click', downloadIcs);
   $('#forgetBtn').addEventListener('click', () => {
     if (!confirm(t('confirmForget'))) return;
-    store.set('procs', []); store.set('addrs', []); store.set('translations', {}); renderDatalists(); renderLearnedCount(); msg(t('forgotten'), 'ok', $('#settingsMsg'));
+    store.set('procs', []); store.set('addrs', []);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('rehabcal.translations')) localStorage.removeItem(k);
+    renderDatalists(); renderLearnedCount(); msg(t('forgotten'), 'ok', $('#settingsMsg'));
   });
   $('#editNamesBtn').addEventListener('click', openNames);
   $('#addNameBtn').addEventListener('click', () => { $('#nameRows').append(nameRow('', '')); $('#nameRows').lastElementChild.querySelector('input').focus(); });
