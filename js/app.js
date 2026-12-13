@@ -450,7 +450,15 @@ function init() {
     if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));
     try { await gcal.signIn(id); msg(t('cleaned', await gcal.cleanupPast()), 'ok', $('#settingsMsg')); } catch (e) { msg(t('errGoogle') + e.message, 'error', $('#settingsMsg')); }
   });
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.warn);
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(console.warn);
+    // A new version took over: reload once to show it, unless photos are being worked on.
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !receipts.length) location.reload(); });
+  }
 }
 
 init();
