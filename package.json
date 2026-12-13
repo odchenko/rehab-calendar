@@ -3,16 +3,21 @@
   "private": true,
   "type": "module",
   "version": "1.0.0",
-  "description": "Photo of a rehab clinic receipt -> calendar (.ics). Static PWA, on-device OCR.",
+  "description": "Photo of anything with dates -> calendar events. Static PWA, on-device OCR, optional AI reader.",
   "scripts": {
     "vendor": "node tools/vendor.mjs",
-    "test": "node test/parser.test.mjs && node test/ai.test.mjs && node test/general.test.mjs",
+    "test": "node test/parser.test.mjs && node test/ai.test.mjs && node test/general.test.mjs && node tools/version.mjs",
+    "lint": "eslint .",
+    "set-version": "node tools/version.mjs",
     "ocr": "node test/ocr-samples.mjs",
     "serve": "node tools/serve.mjs"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@tesseract.js-data/eng": "^1.0.0",
     "@tesseract.js-data/lit": "^1.0.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
     "heic-to": "^1.6.7",
     "jpeg-js": "^0.4.4",
     "pngjs": "^7.0.0",

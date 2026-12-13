@@ -42,6 +42,8 @@ times using the block range and ascending order, and flags guessed fields for re
 
 ## Commands
 - `npm install && npm run vendor` — dependencies + vendored OCR files
-- `npm test` — parser tests on synthetic fixtures
+- `npm test` — unit tests on synthetic fixtures + check that sw.js and config.js versions match
+- `npm run lint` — ESLint (CI runs lint + tests on every push: `.github/workflows/test.yml`)
+- `npm run set-version -- 1.1` — set the app version in sw.js, config.js and package.json
 - `npm run ocr` — full preprocess + OCR + parse on `samples/*.jpg` (local only; compares with `samples/expected.json`)
 - `npm run serve` — http://localhost:8080

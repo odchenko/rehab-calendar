@@ -124,9 +124,12 @@ Developer notes: [CLAUDE.md](CLAUDE.md).
 
 ```
 npm install && npm run vendor   # OCR runtime + language data -> vendor/
-npm test                        # parser tests (synthetic documents)
+npm test                        # unit tests (synthetic documents) + version check
+npm run lint                    # ESLint
 npm run serve                   # http://localhost:8080
+npm run set-version -- 1.1      # new version in sw.js and config.js
 ```
 
-Static files, no build step. After changing app files, raise the version (1.0 → 1.1 …) in both `VERSION` in `sw.js` and `APP_VERSION` in `config.js`
-so installed apps update.
+Static files, no build step. After changing app files, raise the version with `npm run set-version -- <x.y>`
+(it sets `VERSION` in `sw.js`, which makes installed apps update, and `APP_VERSION` in `config.js`; `npm test`
+fails if they differ). GitHub Actions runs lint and tests on every push.
