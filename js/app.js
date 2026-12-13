@@ -5,7 +5,7 @@ import { snapProcedure, trustedNames, similarity } from './parser.js';
 import { readWithAI } from './ai.js';
 import * as gcal from './gcal.js';
 import { buildIcs } from './ics.js';
-import { GOOGLE_CLIENT_ID, REMINDER_MINUTES, DEFAULT_AI_MODEL } from '../config.js';
+import { GOOGLE_CLIENT_ID, REMINDER_MINUTES, DEFAULT_AI_MODEL, APP_VERSION } from '../config.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, attrs = {}, ...kids) => {
@@ -362,7 +362,7 @@ function renderUpcoming() {
     el('ul', {}, evs.map((e) => el('li', {},
       el('span', { class: 'tm' }, e.end ? `${e.start}–${e.end}` : e.start),
       el('span', { class: 'ev-name' }, e.summary),
-      el('button', { type: 'button', class: 'del', title: t('deleteEvent'), 'aria-label': t('deleteEvent'), onclick: (ev) => onDeleteEvent(e, ev.currentTarget) }, '×')))),
+      el('button', { type: 'button', class: 'ev-del', title: t('deleteEvent'), 'aria-label': t('deleteEvent'), onclick: (ev) => onDeleteEvent(e, ev.currentTarget) }, t('delete'))))),
   ]) : [el('p', { class: 'muted' }, t('nothingUpcoming'))]));
 }
 
@@ -426,6 +426,7 @@ function init() {
   renderDatalists();
   render();
   renderUpcoming();
+  $('#appVer').textContent = APP_VERSION;
   setInterval(renderUpcoming, 60_000); // past procedures drop off the list
   $('#syncBtn').addEventListener('click', onSyncClick);
   $('#listBtn').addEventListener('click', () => { renderUpcoming(); msg('', '', $('#upcomingMsg')); $('#upcomingDlg').showModal(); });

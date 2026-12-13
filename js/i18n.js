@@ -37,6 +37,7 @@ const S = {
     showList: 'Show list',
     myEvents: 'My events',
     deleteEvent: 'Delete from Google Calendar',
+    delete: 'Delete',
     confirmDelete: (e) => `Delete this event from Google Calendar?\n\n${e}`,
     deleted: '✓ Deleted from Google Calendar.',
     sync: 'Sync with Google',

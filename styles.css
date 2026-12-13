@@ -51,7 +51,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .upcoming li { display: flex; gap: 10px; }
 .upcoming li { align-items: center; }
 .upcoming li .ev-name { flex: 1; }
-.upcoming li .del { min-height: 36px; min-width: 36px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--err); font-size: 1.1rem; }
+.upcoming li .ev-del { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--err); background: transparent; color: var(--err); font: inherit; font-size: .85rem; font-weight: 600; }
 #upcomingMsg { margin: 8px 0; }
 .upcoming li .tm { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2em; }
 .small-text { font-size: .8rem; margin: 4px 0 0; }
