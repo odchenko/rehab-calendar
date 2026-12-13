@@ -97,6 +97,23 @@ export async function addEvents(events, reminderMinutes) {
   return { added, skipped };
 }
 
+// RFC3339 instant -> { date: 'YYYY-MM-DD', time: 'HH:MM' } in the configured time zone.
+function toLocal(iso) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: TIMEZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+}
+
+// This app's events that have not ended yet (next ~13 months), sorted: the list shown on the main screen.
+export async function listUpcoming() {
+  const now = new Date();
+  const items = await listOwn(now.toISOString(), new Date(now.getTime() + 400 * 864e5).toISOString());
+  return items.filter((x) => x.start?.dateTime && x.status !== 'cancelled').map((x) => {
+    const s = toLocal(x.start.dateTime), e = x.end?.dateTime ? toLocal(x.end.dateTime) : null;
+    return { date: s.date, start: s.time, end: e && e.time !== s.time ? e.time : '', summary: x.summary || '', location: x.location || '', link: x.htmlLink || '' };
+  }).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+
 // Delete this app's events that have already ended (looks back one year).
 export async function cleanupPast() {
   const now = new Date();

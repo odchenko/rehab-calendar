@@ -25,6 +25,7 @@ const settings = () => ({
   aiKey: store.get('aiKey', ''),
   aiModel: store.get('aiModel', DEFAULT_AI_MODEL),
   aiAuto: store.get('aiAuto', false), // read every new photo with AI first (needs a key)
+  aiTranslate: store.get('aiTranslate', true), // AI: event names in English, original kept in the description
 });
 const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []) });
 
@@ -96,7 +97,8 @@ function runAi(r, { fallback = false } = {}) {
     try {
       await ensureDecodable(r);
       r.status = 'readingAi'; render();
-      r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, ...known() });
+      r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, translate: s.aiTranslate, ...known() });
+      useSameTranslations(r.data);
       r.status = 'done';
     } catch (e) {
       console.error(e);
@@ -126,6 +128,17 @@ function snapBatchNames() {
     const s = snapProcedure(it.procedure, canon);
     if (s.snapped) { it.procedure = s.name; it.flags.procedure = !s.sure; }
   }
+}
+
+// The AI may word one translation differently on another photo ("5 sessions" / "5 times"): keep the first one.
+function useSameTranslations(d) {
+  const tr = store.get('translations', {});
+  for (const it of d.items) {
+    if (!it.original) continue;
+    const k = it.original.toLowerCase();
+    if (tr[k]) it.procedure = tr[k]; else tr[k] = it.procedure;
+  }
+  store.set('translations', tr);
 }
 
 // ---------- render ----------
@@ -258,7 +271,10 @@ function incomplete() {
 }
 
 function rememberConfirmed(events) {
-  store.remember('procs', events.map((e) => e.summary));
+  const tr = store.get('translations', {});
+  for (const r of receipts) for (const it of r.data?.items || []) if (it.original && it.procedure.trim()) tr[it.original.toLowerCase()] = it.procedure.trim();
+  store.set('translations', tr);
+  store.remember('procs', receipts.flatMap((r) => (r.data?.items || []).map((it) => it.original || it.procedure)));
   store.remember('addrs', events.map((e) => e.location));
   store.remember('phones', receipts.flatMap((r) => r.data?.phones || []), 4);
   renderDatalists();
@@ -280,7 +296,9 @@ async function addToGoogle() {
     rememberConfirmed(events);
     for (const r of receipts) if (r.data && !incompleteReceipt(r)) r.added = true;
     let text = t('added', added, skipped);
+    addToUpcoming(events);
     try { const n = await gcal.cleanupPast(); if (n) text += ' ' + t('cleaned', n); } catch (e) { console.warn('cleanup', e); }
+    try { await syncUpcoming(); } catch (e) { console.warn('sync', e); }
     render();
     msg(text, 'ok', bar);
     const first = events.map((e) => e.date).sort()[0];
@@ -303,6 +321,47 @@ function downloadIcs() {
   rememberConfirmed(events);
 }
 
+// ---------- upcoming list (kept on this phone, synced from Google Calendar) ----------
+const nowLocal = () => { const d = new Date(), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+const notPast = (e) => `${e.date}T${e.end || e.start}` > nowLocal();
+
+function saveUpcoming(list, synced) {
+  store.set('upcoming', list.filter(notPast).map(({ date, start, end, summary, location }) => ({ date, start, end, summary, location })));
+  if (synced) store.set('syncedAt', new Date().toISOString());
+  renderUpcoming();
+}
+// After adding: put the new events in the list right away (Google sync below replaces it with the calendar's view).
+function addToUpcoming(events) {
+  const key = (e) => `${e.date} ${e.start} ${e.summary}`;
+  const cur = store.get('upcoming', []), have = new Set(cur.map(key));
+  saveUpcoming([...cur, ...events.filter((e) => !have.has(key(e)))].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)), false);
+}
+async function syncUpcoming() {
+  saveUpcoming(await gcal.listUpcoming(), true);
+}
+
+function renderUpcoming() {
+  const list = store.get('upcoming', []).filter(notPast);
+  const at = store.get('syncedAt', '');
+  $('#upcoming').hidden = !list.length && !at;
+  $('#syncInfo').textContent = at ? t('syncedAt', new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : t('notSynced');
+  const days = new Map();
+  for (const e of list) { if (!days.has(e.date)) days.set(e.date, []); days.get(e.date).push(e); }
+  const fmt = (d) => new Date(`${d}T12:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+  $('#upcomingList').replaceChildren(...(list.length ? [...days].flatMap(([d, evs]) => [
+    el('h3', {}, fmt(d)),
+    el('ul', {}, evs.map((e) => el('li', {}, el('span', { class: 'tm' }, e.end ? `${e.start}–${e.end}` : e.start), el('span', {}, e.summary)))),
+  ]) : [el('p', { class: 'muted' }, t('nothingUpcoming'))]));
+}
+
+async function onSyncClick() {
+  const s = settings(), btn = $('#syncBtn');
+  if (!s.clientId) return msg(t('needClientId'), 'error');
+  btn.disabled = true; btn.textContent = t('syncing');
+  try { await gcal.signIn(s.clientId); await syncUpcoming(); msg('', ''); } catch (e) { console.error(e); msg(t('errGoogle') + (e?.message || e), 'error'); }
+  finally { btn.disabled = false; btn.textContent = t('sync'); }
+}
+
 // ---------- settings ----------
 function openSettings() {
   const s = settings();
@@ -312,6 +371,7 @@ function openSettings() {
   $('#setAiKey').value = s.aiKey;
   $('#setAiModel').value = s.aiModel;
   $('#setAiAuto').checked = s.aiAuto;
+  $('#setAiTranslate').checked = s.aiTranslate;
   $('#learnedList').replaceChildren(...[...store.get('procs', []), ...store.get('addrs', [])].map((v) => el('li', {}, v)));
   msg('', '', $('#settingsMsg'));
   $('#settingsDlg').showModal();
@@ -323,6 +383,7 @@ function saveSettings() {
   store.set('aiKey', $('#setAiKey').value.trim());
   store.set('aiModel', $('#setAiModel').value.trim() || DEFAULT_AI_MODEL);
   store.set('aiAuto', $('#setAiAuto').checked);
+  store.set('aiTranslate', $('#setAiTranslate').checked);
   applyI18n();
   render();
 }
@@ -333,6 +394,9 @@ function init() {
   applyI18n();
   renderDatalists();
   render();
+  renderUpcoming();
+  setInterval(renderUpcoming, 60_000); // past procedures drop off the list
+  $('#syncBtn').addEventListener('click', onSyncClick);
   $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
   document.addEventListener('dragover', (e) => e.preventDefault());
@@ -341,7 +405,7 @@ function init() {
   $('#saveSettings').addEventListener('click', saveSettings);
   $('#addGoogleBtn').addEventListener('click', addToGoogle);
   $('#icsBtn').addEventListener('click', downloadIcs);
-  $('#forgetBtn').addEventListener('click', () => { store.set('procs', []); store.set('addrs', []); renderDatalists(); $('#learnedList').replaceChildren(); msg(t('forgotten'), 'ok', $('#settingsMsg')); });
+  $('#forgetBtn').addEventListener('click', () => { store.set('procs', []); store.set('addrs', []); store.set('translations', {}); renderDatalists(); $('#learnedList').replaceChildren(); msg(t('forgotten'), 'ok', $('#settingsMsg')); });
   $('#signInBtn').addEventListener('click', async () => {
     const id = $('#setClientId').value.trim() || settings().clientId;
     if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));

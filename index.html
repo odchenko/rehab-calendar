@@ -41,6 +41,15 @@
       </details>
     </section>
 
+    <section id="upcoming" class="upcoming" hidden>
+      <div class="upcoming-head">
+        <h2 data-i18n="upcoming">Upcoming</h2>
+        <button id="syncBtn" type="button" class="secondary small" data-i18n="sync">Sync</button>
+      </div>
+      <p id="syncInfo" class="muted small-text"></p>
+      <div id="upcomingList"></div>
+    </section>
+
     <p id="globalMsg" class="msg" hidden></p>
     <section id="receipts" aria-live="polite"></section>
   </main>
@@ -81,6 +90,7 @@
           <input id="setAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…">
         </label>
         <label class="check"><input id="setAiAuto" type="checkbox"> <span data-i18n="aiAuto"></span></label>
+        <label class="check"><input id="setAiTranslate" type="checkbox"> <span data-i18n="aiTranslate"></span></label>
         <label><span data-i18n="aiModel">Model</span>
           <input id="setAiModel" type="text" autocomplete="off" spellcheck="false">
         </label>

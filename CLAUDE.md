@@ -11,7 +11,7 @@ Past events created by the app are deleted automatically (in-app on use + hourly
 - The repo is public (GitHub Pages): keep clinic-specific procedure lists and addresses out of the code;
   the app learns them on the device (localStorage).
 - OCR runs on the device (Tesseract.js, vendored in `vendor/`, no CDN). The optional AI reader (OpenRouter)
-  sends the photo only when the user taps it or turns on "read every new photo with AI", with the user's own key stored in localStorage, `data_collection: deny`.
+  sends the photo only when the user taps it or turns on "read every new photo with AI" (optionally translating names to English), with the user's own key stored in localStorage, `data_collection: deny`.
 - Never commit API keys. The Google OAuth client ID in `config.js` is public by design.
 
 ## Receipt format (thermal printer, no diacritics)

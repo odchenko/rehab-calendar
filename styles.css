@@ -37,6 +37,15 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .msg { padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); }
 .msg.error { border-color: var(--err); color: var(--err); }
 .msg.ok { border-color: var(--accent); }
+.upcoming { margin-top: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.upcoming-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.upcoming h2 { font-size: 1.05rem; margin: 0; }
+.upcoming h3 { font-size: .9rem; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
+.upcoming ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.upcoming li { display: flex; gap: 10px; }
+.upcoming li .tm { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2em; }
+.small-text { font-size: .8rem; margin: 4px 0 0; }
+button.small { min-height: 36px; padding: 4px 12px; font-size: .85rem; }
 .action-bar .msg { margin: 0 auto; }
 .status-text.added { color: var(--accent); font-weight: 600; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; margin: 14px 0; }

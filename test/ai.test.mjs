@@ -16,3 +16,12 @@ t('any document: several dates, explicit end kept, bad end dropped', () => {
   assert.deepEqual(d.items.map((i) => [i.date, i.start, i.end, i.procedure]), [['2031-04-01', '10:15', '', 'Аналіз крові'], ['2031-04-02', '14:00', '14:45', 'Прийом лікаря']]);
   assert.equal(d.items[1].notes, 'каб. 12');
 });
+
+t('translation: English name, original kept in the notes', () => {
+  const j = '{"events":[{"date":"2031-03-07","start":"09:00","end":"","title":"Vertikali vonia 5 kartai","title_en":"Vertical bath (5 sessions)","location":"","notes":""}]}';
+  const d = fromAiJson(j, { translate: true });
+  assert.equal(d.items[0].procedure, 'Vertical bath (5 sessions)');
+  assert.equal(d.items[0].original, 'Vertikali vonia 5 kartai');
+  assert.match(d.items[0].notes, /Original: Vertikali vonia 5 kartai/);
+  assert.equal(fromAiJson(j).items[0].procedure, 'Vertikali vonia 5 kartai');
+});

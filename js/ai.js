@@ -8,7 +8,7 @@ import { bestAddress, snapProcedure } from './parser.js';
 export const prompt = (today) => `Find every appointment, visit, procedure or other dated event in this photo of a document
 (appointment receipt, reminder slip, letter, referral, schedule, screenshot…). Today is ${today}.
 Return JSON only, no prose:
-{"events":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM or \\"\\"","title":"...","location":"...","notes":"..."}],
+{"events":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM or \\"\\"","title":"...","title_en":"...","location":"...","notes":"..."}],
  "phones":["phone numbers to call to cancel or change, as printed"]}
 Rules:
 - One entry per event. Several procedures with their own times = several entries.
@@ -21,7 +21,10 @@ Rules:
   the procedure name is on the next line.
 - If the year is missing, use the next such date on or after today. 24-hour times.
 - title = what the event is, as printed (keep the original language and spelling, no added diacritics), short.
-- location = address or room as printed, "" if none. notes = other useful details (doctor, room, what to bring), short.
+- title_en = the title translated into plain English (what the procedure is, e.g. "Vertical bath (5 sessions)");
+  keep brand and device names (StimaWel, MAS, TLK…) as they are; same as title if it is already English.
+- location = address or room as printed, "" if none. notes = other useful details (doctor, room, what to bring),
+  short, fully in English (e.g. "Visit 08:00 to 10:10").
 - If several documents overlap, read only the one most fully visible. Unreadable value = "".`;
 
 async function photoDataUrl(file) {
@@ -35,7 +38,8 @@ async function photoDataUrl(file) {
 
 const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-export async function readWithAI(file, { key, model, knownProcedures = [], knownAddresses = [] }) {
+// translate: use the English title as the event name and keep the original in the notes.
+export async function readWithAI(file, { key, model, knownProcedures = [], knownAddresses = [], translate = true }) {
   const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Rehab Calendar' },
@@ -49,16 +53,16 @@ export async function readWithAI(file, { key, model, knownProcedures = [], known
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body?.error?.message || `HTTP ${res.status}`);
-  return fromAiJson(body.choices?.[0]?.message?.content || '', { knownProcedures, knownAddresses });
+  return fromAiJson(body.choices?.[0]?.message?.content || '', { knownProcedures, knownAddresses, translate });
 }
 
 // AI answer -> the same shape the OCR parser returns (see parser.js), plus a date per item.
-export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [] } = {}) {
+export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [], translate = false } = {}) {
   const j = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
   const hm = (s) => { const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(s || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? `${m[1].padStart(2, '0')}:${m[2]}` : ''; };
   const ymd = (s) => (/^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : '');
   const events = (Array.isArray(j.events) ? j.events : Array.isArray(j.items) ? j.items : [])
-    .map((e) => ({ date: ymd(e.date || j.date), start: hm(e.start), end: hm(e.end), title: String(e.title || e.procedure || '').trim(), location: String(e.location || '').trim(), notes: String(e.notes || '').trim() }))
+    .map((e) => ({ date: ymd(e.date || j.date), start: hm(e.start), end: hm(e.end), title: String(e.title || e.procedure || '').trim(), titleEn: String(e.title_en || '').trim(), location: String(e.location || '').trim(), notes: String(e.notes || '').trim() }))
     .filter((e) => e.date || e.start || e.title);
   events.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
   const dates = [...new Set(events.map((e) => e.date).filter(Boolean))];
@@ -72,11 +76,14 @@ export function fromAiJson(txt, { knownProcedures = [], knownAddresses = [] } = 
     phones: Array.isArray(j.phones) ? j.phones.map(String).filter(Boolean) : [],
     flags: {}, warnings: [],
     items: events.map((e) => {
-      const procedure = e.title ? snapProcedure(e.title, knownProcedures).name : '';
+      const original = e.title ? snapProcedure(e.title, knownProcedures).name : '';
+      const en = translate && e.titleEn && e.titleEn.toLowerCase() !== original.toLowerCase() ? e.titleEn : '';
+      const procedure = en || original;
       return {
         date: e.date, start: e.start,
         end: e.end && e.end > e.start ? e.end : '',
-        procedure, notes: e.notes,
+        procedure, original: en ? original : '',
+        notes: [en ? `Original: ${original}` : '', e.notes].filter(Boolean).join('\n'),
         flags: { date: !e.date, start: !e.start, end: false, procedure: !procedure },
       };
     }),
