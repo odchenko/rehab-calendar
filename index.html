@@ -20,6 +20,11 @@
   <header class="top">
     <h1 data-i18n="title">Rehab → Calendar</h1>
     <div class="top-actions">
+      <button id="listBtn" class="chip list-chip" type="button">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M7 2v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2H7Zm-2 7h14v11H5V9Zm2 2v2h2v-2H7Zm4 0v2h6v-2h-6Zm-4 4v2h2v-2H7Zm4 0v2h6v-2h-6Z"/></svg>
+        <span data-i18n="myEvents">My events</span>
+        <span id="listCount" class="badge" hidden></span>
+      </button>
       <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
       </button>
@@ -42,15 +47,6 @@
     </section>
 
     <p id="globalMsg" class="msg" hidden></p>
-    <section id="upcoming" class="upcoming" hidden>
-      <div class="upcoming-head">
-        <h2 data-i18n="upcoming">Upcoming</h2>
-        <button id="syncBtn" type="button" class="secondary small" data-i18n="sync">Sync</button>
-      </div>
-      <p id="syncInfo" class="muted small-text"></p>
-      <div id="upcomingList"></div>
-    </section>
-
     <section id="receipts" aria-live="polite"></section>
   </main>
 
@@ -65,6 +61,18 @@
   <dialog id="photoDlg" class="photo-dlg">
     <form method="dialog"><button class="close-x" aria-label="Close">×</button></form>
     <img id="photoBig" alt="">
+  </dialog>
+
+  <dialog id="upcomingDlg">
+    <section id="upcoming" class="upcoming">
+      <div class="upcoming-head">
+        <h2 data-i18n="upcoming">Upcoming</h2>
+        <form method="dialog"><button class="dlg-x" aria-label="Close">×</button></form>
+      </div>
+      <p id="syncInfo" class="muted small-text"></p>
+      <button id="syncBtn" type="button" class="secondary small" data-i18n="sync">Sync</button>
+      <div id="upcomingList"></div>
+    </section>
   </dialog>
 
   <dialog id="settingsDlg">

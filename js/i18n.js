@@ -34,6 +34,8 @@ const S = {
     added: (a, s) => (a ? `✓ Added to Google Calendar: ${a}.` : '✓ Nothing new.') + (s ? ` Already in the calendar, not added again: ${s}.` : ''),
     allAdded: '✓ All added to Google Calendar',
     upcoming: 'Upcoming events',
+    showList: 'Show list',
+    myEvents: 'My events',
     sync: 'Sync with Google',
     syncing: 'Syncing…',
     syncedAt: (t) => `Synced with Google Calendar: ${t}.`,

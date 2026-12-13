@@ -307,8 +307,10 @@ async function addToGoogle() {
     const box = $('#globalMsg');
     msg(text, 'ok', box);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    $('#listBtn').animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.25)' }, { transform: 'scale(1)' }], { duration: 600, iterations: 2 });
     const first = events.map((e) => e.date).sort()[0];
-    box.append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
+    box.append(' ', el('button', { type: 'button', class: 'linkish', onclick: () => $('#listBtn').click() }, t('showList')), ' · ');
+    box.append(el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
   } catch (e) {
     console.error(e);
     msg(t('errGoogle') + (e?.message || e), 'error', bar);
@@ -349,7 +351,8 @@ async function syncUpcoming() {
 function renderUpcoming() {
   const list = store.get('upcoming', []).filter(notPast);
   const at = store.get('syncedAt', '');
-  $('#upcoming').hidden = !list.length && !at;
+  $('#listCount').hidden = !list.length;
+  $('#listCount').textContent = list.length > 99 ? '99+' : String(list.length);
   $('#syncInfo').textContent = at ? t('syncedAt', new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })) : t('notSynced');
   const days = new Map();
   for (const e of list) { if (!days.has(e.date)) days.set(e.date, []); days.get(e.date).push(e); }
@@ -403,6 +406,7 @@ function init() {
   renderUpcoming();
   setInterval(renderUpcoming, 60_000); // past procedures drop off the list
   $('#syncBtn').addEventListener('click', onSyncClick);
+  $('#listBtn').addEventListener('click', () => { renderUpcoming(); $('#upcomingDlg').showModal(); });
   $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
   document.addEventListener('dragover', (e) => e.preventDefault());
