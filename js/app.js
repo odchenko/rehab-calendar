@@ -42,6 +42,7 @@ function msg(text, kind = '', target = $('#globalMsg')) {
 
 // ---------- photos in ----------
 function addFiles(files) {
+  msg('', '', $('#globalMsg')); // the last "added" result is old news now
   for (const file of files) {
     if (!file.type.startsWith('image/') && !/\.(jpe?g|png|heic|heif|webp)$/i.test(file.name)) continue;
     const r = { id: nextId++, file, url: URL.createObjectURL(file), status: 'queued', progress: 0 };
@@ -299,10 +300,15 @@ async function addToGoogle() {
     addToUpcoming(events);
     try { const n = await gcal.cleanupPast(); if (n) text += ' ' + t('cleaned', n); } catch (e) { console.warn('cleanup', e); }
     try { await syncUpcoming(); } catch (e) { console.warn('sync', e); }
+    // Added photos are no longer needed: clear them and show the result above the upcoming list.
+    for (const r of receipts.filter((x) => x.added)) { receipts.splice(receipts.indexOf(r), 1); URL.revokeObjectURL(r.url); }
+    msg('', '', bar);
     render();
-    msg(text, 'ok', bar);
+    const box = $('#globalMsg');
+    msg(text, 'ok', box);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     const first = events.map((e) => e.date).sort()[0];
-    bar.append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
+    box.append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
   } catch (e) {
     console.error(e);
     msg(t('errGoogle') + (e?.message || e), 'error', bar);

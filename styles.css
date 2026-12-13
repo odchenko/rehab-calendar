@@ -47,6 +47,7 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .small-text { font-size: .8rem; margin: 4px 0 0; }
 button.small { min-height: 36px; padding: 4px 12px; font-size: .85rem; }
 .action-bar .msg { margin: 0 auto; }
+#globalMsg { margin-top: 16px; }
 .status-text.added { color: var(--accent); font-weight: 600; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; margin: 14px 0; }
 .card-head { display: flex; gap: 12px; align-items: flex-start; }
