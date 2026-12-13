@@ -334,7 +334,7 @@ const nowLocal = () => { const d = new Date(), p = (n) => String(n).padStart(2, 
 const notPast = (e) => `${e.date}T${e.end || e.start}` > nowLocal();
 
 function saveUpcoming(list, synced) {
-  store.set('upcoming', list.filter(notPast).map(({ date, start, end, summary, location }) => ({ date, start, end, summary, location })));
+  store.set('upcoming', list.filter(notPast).map(({ id, date, start, end, summary, location }) => ({ id, date, start, end, summary, location })));
   if (synced) store.set('syncedAt', new Date().toISOString());
   renderUpcoming();
 }
@@ -359,8 +359,30 @@ function renderUpcoming() {
   const fmt = (d) => new Date(`${d}T12:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
   $('#upcomingList').replaceChildren(...(list.length ? [...days].flatMap(([d, evs]) => [
     el('h3', {}, fmt(d)),
-    el('ul', {}, evs.map((e) => el('li', {}, el('span', { class: 'tm' }, e.end ? `${e.start}–${e.end}` : e.start), el('span', {}, e.summary)))),
+    el('ul', {}, evs.map((e) => el('li', {},
+      el('span', { class: 'tm' }, e.end ? `${e.start}–${e.end}` : e.start),
+      el('span', { class: 'ev-name' }, e.summary),
+      el('button', { type: 'button', class: 'del', title: t('deleteEvent'), 'aria-label': t('deleteEvent'), onclick: (ev) => onDeleteEvent(e, ev.currentTarget) }, '×')))),
   ]) : [el('p', { class: 'muted' }, t('nothingUpcoming'))]));
+}
+
+// Remove an event from Google Calendar and from this list (asks first: it cannot be undone from the app).
+async function onDeleteEvent(e, btn) {
+  if (!confirm(t('confirmDelete', `${e.date} ${e.start} ${e.summary}`))) return;
+  const s = settings();
+  if (!s.clientId) return msg(t('needClientId'), 'error', $('#upcomingMsg'));
+  btn.disabled = true;
+  try {
+    await gcal.signIn(s.clientId);
+    await gcal.deleteEvent(e);
+    const key = (x) => `${x.date} ${x.start} ${x.summary}`;
+    saveUpcoming(store.get('upcoming', []).filter((x) => key(x) !== key(e)), false);
+    msg(t('deleted'), 'ok', $('#upcomingMsg'));
+  } catch (err) {
+    console.error(err);
+    btn.disabled = false;
+    msg(t('errGoogle') + (err?.message || err), 'error', $('#upcomingMsg'));
+  }
 }
 
 async function onSyncClick() {
@@ -406,7 +428,7 @@ function init() {
   renderUpcoming();
   setInterval(renderUpcoming, 60_000); // past procedures drop off the list
   $('#syncBtn').addEventListener('click', onSyncClick);
-  $('#listBtn').addEventListener('click', () => { renderUpcoming(); $('#upcomingDlg').showModal(); });
+  $('#listBtn').addEventListener('click', () => { renderUpcoming(); msg('', '', $('#upcomingMsg')); $('#upcomingDlg').showModal(); });
   $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
   document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
   document.addEventListener('dragover', (e) => e.preventDefault());

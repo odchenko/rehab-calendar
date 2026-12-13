@@ -49,6 +49,10 @@ main { max-width: 720px; margin: 0 auto; padding: 16px; }
 .upcoming h3 { font-size: .9rem; margin: 12px 0 4px; color: var(--muted); font-weight: 600; }
 .upcoming ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .upcoming li { display: flex; gap: 10px; }
+.upcoming li { align-items: center; }
+.upcoming li .ev-name { flex: 1; }
+.upcoming li .del { min-height: 36px; min-width: 36px; border-radius: 10px; border: 1px solid var(--line); background: transparent; color: var(--err); font-size: 1.1rem; }
+#upcomingMsg { margin: 8px 0; }
 .upcoming li .tm { font-variant-numeric: tabular-nums; font-weight: 600; min-width: 3.2em; }
 .small-text { font-size: .8rem; margin: 4px 0 0; }
 button.small { min-height: 36px; padding: 4px 12px; font-size: .85rem; }

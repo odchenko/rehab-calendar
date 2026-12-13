@@ -110,8 +110,23 @@ export async function listUpcoming() {
   const items = await listOwn(now.toISOString(), new Date(now.getTime() + 400 * 864e5).toISOString());
   return items.filter((x) => x.start?.dateTime && x.status !== 'cancelled').map((x) => {
     const s = toLocal(x.start.dateTime), e = x.end?.dateTime ? toLocal(x.end.dateTime) : null;
-    return { date: s.date, start: s.time, end: e && e.time !== s.time ? e.time : '', summary: x.summary || '', location: x.location || '', link: x.htmlLink || '' };
+    return { id: x.id, date: s.date, start: s.time, end: e && e.time !== s.time ? e.time : '', summary: x.summary || '', location: x.location || '', link: x.htmlLink || '' };
   }).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
+}
+
+// Delete one of this app's events. Without an id (added but not synced yet) it is found by day, time and name.
+// Already gone from the calendar counts as deleted.
+export async function deleteEvent(e) {
+  let id = e.id;
+  if (!id) {
+    const startISO = localToISO(e.date, e.start);
+    const day = await listOwn(localToISO(e.date, '00:00'), localToISO(e.date, '23:59'));
+    id = day.find((x) => new Date(x.start?.dateTime).getTime() === new Date(startISO).getTime() && similarity(x.summary || '', e.summary) >= 0.6)?.id;
+    if (!id) return false;
+  }
+  try { await api(`${API}/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  catch (err) { if (!/not found|deleted|HTTP 404|HTTP 410/i.test(err.message)) throw err; }
+  return true;
 }
 
 // Delete this app's events that have already ended (looks back one year).
