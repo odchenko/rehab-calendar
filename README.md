@@ -15,9 +15,19 @@ App: https://odchenko.github.io/rehab-calendar/
      month and weekday names. They are English by default and can be changed to any language in Settings.
      It also remembers event names from earlier documents and uses them to fix reading errors.
      One printed appointment-slip format is built in.
-   - **With AI (optional).** The photo goes to an AI model through OpenRouter, which reads any document with dates,
-     in any language (several events, several days), and can translate event names into the language you choose (English by default).
-     Keywords and remembered names are not needed for it.
+   - **With AI (optional, recommended).** The photo goes to an AI model through OpenRouter, which reads any document
+     with dates, in any language (several events, several days), and can translate event names into the language
+     you choose (English by default). Keywords and remembered names are not needed for it.
+
+   **Which to use.** AI reading is much more accurate and flexible. In our tests on real appointment slips it got
+   every date, time, event and address right (about 2 seconds and $0.001 a photo), while on-device reading needs
+   checking, especially on creased or dark photos. AI also understands layouts the phone cannot: letters,
+   schedules, screenshots, tables, and usually handwritten notes too (handwriting is not tested as thoroughly; check
+   the result). On-device reading is free, works offline and keeps the photo on the phone; it works best on clear
+   printed text.
+
+   The app takes photos and screenshots (any image the phone can open). PDF files are not supported: take a
+   screenshot of the page instead.
 3. **Check.** Each event becomes a row: date, start, optional end, name, address. Fields the app had to guess are
    yellow. Rows whose time has already passed are red and are not added.
 4. **Add.** One tap adds every event to Google Calendar with a reminder (1 hour by default). Events that are
