@@ -1,0 +1,312 @@
+import { t, applyI18n } from './i18n.js';
+import { store } from './store.js';
+import { readReceipt } from './ocr.js';
+import { readWithAI } from './ai.js';
+import * as gcal from './gcal.js';
+import { buildIcs } from './ics.js';
+import { GOOGLE_CLIENT_ID, REMINDER_MINUTES, DEFAULT_AI_MODEL } from '../config.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k);
+  return e;
+};
+
+const settings = () => ({
+  clientId: GOOGLE_CLIENT_ID || store.get('clientId', ''),
+  reminder: store.get('reminder', REMINDER_MINUTES),
+  aiKey: store.get('aiKey', ''),
+  aiModel: store.get('aiModel', DEFAULT_AI_MODEL),
+});
+const known = () => ({ knownProcedures: store.get('procs', []), knownAddresses: store.get('addrs', []) });
+
+/** @type {{id:number,file:File,url:string,status:string,progress:number,error?:string,data?:any}[]} */
+const receipts = [];
+let nextId = 1;
+let queue = Promise.resolve(); // OCR one photo at a time (phones have little memory)
+
+function msg(text, kind = '', target = $('#globalMsg')) {
+  target.hidden = !text;
+  target.textContent = text || '';
+  target.className = `msg ${kind}`;
+}
+
+// ---------- photos in ----------
+function addFiles(files) {
+  for (const file of files) {
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|heic|heif|webp)$/i.test(file.name)) continue;
+    const r = { id: nextId++, file, url: URL.createObjectURL(file), status: 'queued', progress: 0 };
+    receipts.push(r);
+    runOcr(r);
+  }
+  render();
+}
+
+// Samsung/iPhone "high efficiency" photos (.heic) can't be decoded by Chrome: convert them to JPEG on the device.
+async function ensureDecodable(r) {
+  try { (await createImageBitmap(r.file)).close?.(); return; } catch { /* not decodable natively */ }
+  r.status = 'converting'; r.progress = 0.02; updateStatus(r);
+  const { heicTo, isHeic } = await import('../vendor/heic-to.js');
+  if (!(await isHeic(r.file))) throw new Error('unsupported image format');
+  const jpeg = await heicTo({ blob: r.file, type: 'image/jpeg', quality: 0.92 });
+  r.file = new File([jpeg], r.file.name.replace(/\.(heic|heif)$/i, '') + '.jpg', { type: 'image/jpeg' });
+  URL.revokeObjectURL(r.url);
+  r.url = URL.createObjectURL(r.file);
+  const img = document.querySelector(`[data-rid="${r.id}"] .thumb`);
+  if (img) img.src = r.url;
+}
+
+function runOcr(r) {
+  r.status = 'queued'; r.error = undefined; r.progress = 0;
+  queue = queue.then(async () => {
+    if (!receipts.includes(r)) return;
+    try {
+      await ensureDecodable(r);
+      r.data = await readReceipt(r.file, { ...known(), onStatus: (key, p) => { r.status = key; if (p != null) r.progress = p; updateStatus(r); } });
+      if (!r.data.address) r.data.address = store.get('addrs', [])[0] || '';
+      r.status = 'done';
+    } catch (e) {
+      console.error(e);
+      r.status = 'failed'; r.error = String(e?.message || e);
+    }
+    render();
+  });
+}
+
+async function runAi(r) {
+  const s = settings();
+  r.error = undefined;
+  try {
+    await ensureDecodable(r);
+    r.status = 'readingAi'; render();
+    r.data = await readWithAI(r.file, { key: s.aiKey, model: s.aiModel, ...known() });
+    r.status = 'done';
+  } catch (e) {
+    console.error(e);
+    r.status = 'failed'; r.error = t('errAi') + (e?.message || e);
+  }
+  render();
+}
+
+// ---------- render ----------
+function updateStatus(r) {
+  const card = document.querySelector(`[data-rid="${r.id}"]`);
+  if (!card) return render();
+  $('.status-text', card).textContent = statusText(r);
+  const bar = $('.progress > i', card);
+  if (bar) bar.style.width = `${Math.round(r.progress * 100)}%`;
+}
+
+function statusText(r) {
+  if (r.status === 'done') return t('readDone');
+  if (r.status === 'failed') return `${t('readFailed')}${r.error ? ` (${r.error})` : ''}`;
+  if (r.status === 'queued') return t('reading');
+  return t(r.status);
+}
+
+function render() {
+  const root = $('#receipts');
+  root.replaceChildren(...receipts.map(renderCard));
+  const n = allEvents().length;
+  $('#actionBar').hidden = !receipts.some((r) => r.data);
+  $('#addGoogleBtn').textContent = t('addToGoogle', n);
+  $('#addGoogleBtn').disabled = !n;
+  $('#icsBtn').disabled = !n;
+}
+
+function input(value, { flag, type = 'text', onchange, list, label, cls = '' }) {
+  const i = el('input', { type, value: value || '', class: flag ? 'flag' : '', list, 'aria-label': label });
+  i.addEventListener('input', () => { i.classList.remove('flag'); onchange(i.value); refreshCount(); });
+  return el('label', { class: cls }, el('span', {}, label), i);
+}
+
+function refreshCount() {
+  const n = allEvents().length;
+  $('#addGoogleBtn').textContent = t('addToGoogle', n);
+  $('#addGoogleBtn').disabled = $('#icsBtn').disabled = !n;
+}
+
+function renderCard(r) {
+  const busy = !['done', 'failed'].includes(r.status);
+  const s = settings();
+  const head = el('div', { class: 'card-head' },
+    el('img', { class: 'thumb', src: r.url, alt: '', onclick: () => { $('#photoBig').src = r.url; $('#photoDlg').showModal(); } }),
+    el('div', { class: 'card-status' },
+      el('div', { class: 'name' }, r.file.name || 'photo'),
+      el('div', { class: 'status-text muted' }, statusText(r)),
+      busy ? el('div', { class: 'progress' }, el('i', { style: `width:${Math.round(r.progress * 100)}%` })) : null,
+      el('div', { class: 'card-btns' },
+        el('button', { type: 'button', disabled: busy, onclick: () => { runOcr(r); render(); } }, t('reread')),
+        s.aiKey ? el('button', { type: 'button', disabled: busy, onclick: () => runAi(r) }, t('readAi')) : null,
+        el('button', { type: 'button', onclick: () => { receipts.splice(receipts.indexOf(r), 1); URL.revokeObjectURL(r.url); render(); } }, t('remove')),
+      ),
+    ),
+  );
+  const card = el('article', { class: 'card', 'data-rid': r.id }, head);
+  if (!r.data) return card;
+  const d = r.data;
+  card.append(el('p', { class: 'muted' }, t('reviewHint')));
+  card.append(el('div', { class: 'fields' },
+    input(d.date, { type: 'date', flag: d.flags?.date, label: t('date'), onchange: (v) => (d.date = v) }),
+    input(d.address, { flag: !d.address, label: t('location'), list: 'addrList', onchange: (v) => (d.address = v) }),
+  ));
+  const items = el('div', { class: 'items' });
+  if (!d.items.length) items.append(el('p', { class: 'muted' }, t('noItems')));
+  d.items.forEach((it, k) => {
+    items.append(el('div', { class: 'item' },
+      input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), onchange: (v) => (it.start = v) }),
+      input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), onchange: (v) => (it.end = v) }),
+      input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => (it.procedure = v) }),
+      el('button', { type: 'button', class: 'del', title: t('delRow'), 'aria-label': t('delRow'), onclick: () => { d.items.splice(k, 1); render(); } }, '×'),
+    ));
+  });
+  card.append(items);
+  card.append(el('button', {
+    type: 'button', class: 'secondary add-row',
+    onclick: () => {
+      const last = d.items[d.items.length - 1];
+      d.items.push({ start: last?.end || d.blockStart || '', end: d.blockEnd || '', procedure: '', flags: { procedure: true } });
+      render();
+    },
+  }, t('addRow')));
+  return card;
+}
+
+function renderDatalists() {
+  for (const [id, key] of [['procList', 'procs'], ['addrList', 'addrs']]) {
+    let dl = document.getElementById(id);
+    if (!dl) { dl = el('datalist', { id }); document.body.append(dl); }
+    dl.replaceChildren(...store.get(key, []).map((v) => el('option', { value: v })));
+  }
+}
+
+// ---------- events out ----------
+function allEvents() {
+  const out = [];
+  // Clinic phones: from this receipt, else another photo, else remembered from earlier receipts.
+  const anyPhones = receipts.find((r) => r.data?.phones?.length)?.data.phones || store.get('phones', []);
+  for (const r of receipts) {
+    if (!r.data) continue;
+    const d = r.data;
+    for (const it of d.items) {
+      if (!d.date || !it.start || !it.end || !it.procedure.trim() || it.end <= it.start) continue;
+      const desc = [
+        d.blockStart && d.blockEnd ? `${d.blockStart}–${d.blockEnd}` : '',
+        (d.phones?.length ? d.phones : anyPhones).length ? `${t('descCancel')}: ${(d.phones?.length ? d.phones : anyPhones).join(', ')}` : t('descCancel'),
+      ].filter(Boolean).join('\n');
+      out.push({ date: d.date, start: it.start, end: it.end, summary: it.procedure.trim(), location: d.address || store.get('addrs', [])[0] || '', description: desc });
+    }
+  }
+  // Same procedure from two photos of the same receipt -> once.
+  const seen = new Set();
+  return out.filter((e) => { const k = `${e.date} ${e.start} ${e.summary}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+function incomplete() {
+  return receipts.some((r) => r.data && (!r.data.date || r.data.items.some((it) => !it.start || !it.end || !it.procedure.trim() || it.end <= it.start)));
+}
+
+function rememberConfirmed(events) {
+  store.remember('procs', events.map((e) => e.summary));
+  store.remember('addrs', events.map((e) => e.location));
+  store.remember('phones', receipts.flatMap((r) => r.data?.phones || []), 4);
+  renderDatalists();
+}
+
+async function addToGoogle() {
+  const events = allEvents();
+  if (!events.length) return;
+  if (incomplete()) return msg(t('invalid'), 'error');
+  const s = settings();
+  if (!s.clientId) return msg(t('needClientId'), 'error');
+  const btn = $('#addGoogleBtn');
+  btn.disabled = true;
+  msg(t('adding'));
+  try {
+    await gcal.signIn(s.clientId);
+    const { added, skipped } = await gcal.addEvents(events, +s.reminder || REMINDER_MINUTES);
+    rememberConfirmed(events);
+    let text = t('added', added, skipped);
+    try { const n = await gcal.cleanupPast(); if (n) text += ' ' + t('cleaned', n); } catch (e) { console.warn('cleanup', e); }
+    msg(text, 'ok');
+    const first = events.map((e) => e.date).sort()[0];
+    $('#globalMsg').append(' ', el('a', { href: `https://calendar.google.com/calendar/r/day/${first.replace(/-/g, '/')}`, target: '_blank', rel: 'noopener' }, t('openCalendar')));
+  } catch (e) {
+    console.error(e);
+    msg(t('errGoogle') + (e?.message || e), 'error');
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function downloadIcs() {
+  const events = allEvents();
+  if (!events.length) return;
+  if (incomplete()) return msg(t('invalid'), 'error');
+  const blob = new Blob([buildIcs(events, +settings().reminder || REMINDER_MINUTES)], { type: 'text/calendar;charset=utf-8' });
+  const a = el('a', { href: URL.createObjectURL(blob), download: `rehab-${events.map((e) => e.date).sort()[0]}.ics` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  rememberConfirmed(events);
+}
+
+// ---------- settings ----------
+function openSettings() {
+  const s = settings();
+  $('#setReminder').value = s.reminder;
+  $('#setClientId').value = store.get('clientId', '') || GOOGLE_CLIENT_ID;
+  $('#setClientId').disabled = !!GOOGLE_CLIENT_ID;
+  $('#setAiKey').value = s.aiKey;
+  $('#setAiModel').value = s.aiModel;
+  $('#learnedList').replaceChildren(...[...store.get('procs', []), ...store.get('addrs', [])].map((v) => el('li', {}, v)));
+  msg('', '', $('#settingsMsg'));
+  $('#settingsDlg').showModal();
+}
+
+function saveSettings() {
+  store.set('reminder', Math.max(0, parseInt($('#setReminder').value, 10) || REMINDER_MINUTES));
+  if (!GOOGLE_CLIENT_ID) store.set('clientId', $('#setClientId').value.trim());
+  store.set('aiKey', $('#setAiKey').value.trim());
+  store.set('aiModel', $('#setAiModel').value.trim() || DEFAULT_AI_MODEL);
+  applyI18n();
+  render();
+}
+
+
+// ---------- wire up ----------
+function init() {
+  applyI18n();
+  renderDatalists();
+  render();
+  $('#fileInput').addEventListener('change', (e) => { addFiles([...e.target.files]); e.target.value = ''; });
+  document.addEventListener('paste', (e) => { const f = [...(e.clipboardData?.files || [])]; if (f.length) addFiles(f); });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => { e.preventDefault(); addFiles([...(e.dataTransfer?.files || [])]); });
+  $('#settingsBtn').addEventListener('click', openSettings);
+  $('#saveSettings').addEventListener('click', saveSettings);
+  $('#addGoogleBtn').addEventListener('click', addToGoogle);
+  $('#icsBtn').addEventListener('click', downloadIcs);
+  $('#forgetBtn').addEventListener('click', () => { store.set('procs', []); store.set('addrs', []); renderDatalists(); $('#learnedList').replaceChildren(); msg(t('forgotten'), 'ok', $('#settingsMsg')); });
+  $('#signInBtn').addEventListener('click', async () => {
+    const id = $('#setClientId').value.trim() || settings().clientId;
+    if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));
+    if (!GOOGLE_CLIENT_ID) store.set('clientId', id);
+    try { await gcal.signIn(id); msg('✓', 'ok', $('#settingsMsg')); } catch (e) { msg(t('errGoogle') + e.message, 'error', $('#settingsMsg')); }
+  });
+  $('#cleanupBtn').addEventListener('click', async () => {
+    const id = $('#setClientId').value.trim() || settings().clientId;
+    if (!id) return msg(t('needClientId'), 'error', $('#settingsMsg'));
+    try { await gcal.signIn(id); msg(t('cleaned', await gcal.cleanupPast()), 'ok', $('#settingsMsg')); } catch (e) { msg(t('errGoogle') + e.message, 'error', $('#settingsMsg')); }
+  });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(console.warn);
+}
+
+init();
+// Test hook (local dev only): lets automated checks feed a photo URL without a file picker.
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__rehab = { addFiles, receipts, allEvents };

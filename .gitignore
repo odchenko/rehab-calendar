@@ -1,0 +1,13 @@
+# Health data: real receipts and sample photos never go to git
+samples/
+*.jpg
+*.jpeg
+*.png
+*.heic
+!icons/*.png
+*.ics
+node_modules/
+test/out/
+
+# Local-only notes (personal guide, not public)
+private/

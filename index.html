@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Rehab Calendar</title>
+  <meta name="theme-color" content="#0f766e">
+  <meta name="description" content="Photo of an appointment receipt → Google Calendar events. Reads on the device.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Rehab Calendar">
+  <link rel="stylesheet" href="styles.css">
+  <script src="vendor/tesseract.min.js" defer></script>
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1 data-i18n="title">Rehab → Calendar</h1>
+    <div class="top-actions">
+      <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.6a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.2 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.6c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5L19.4 13ZM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z" transform="translate(-1 0)"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section class="pick">
+      <label class="big-btn" for="fileInput">
+        <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"/></svg>
+        <span data-i18n="addPhotos">Add receipt photos</span>
+      </label>
+      <input id="fileInput" type="file" accept="image/*" multiple hidden>
+      <p class="muted" data-i18n="addPhotosHint">Take a photo or pick from the gallery.</p>
+      <details class="tips">
+        <summary data-i18n="tipsTitle">For best results</summary>
+        <p data-i18n="tips"></p>
+        <p data-i18n="pasteHint"></p>
+      </details>
+    </section>
+
+    <p id="globalMsg" class="msg" hidden></p>
+    <section id="receipts" aria-live="polite"></section>
+  </main>
+
+  <footer id="actionBar" class="action-bar" hidden>
+    <button id="addGoogleBtn" class="primary" type="button">Add to Google Calendar</button>
+    <button id="icsBtn" class="secondary" type="button" data-i18n="downloadIcs">Download .ics file</button>
+  </footer>
+
+  <p class="privacy muted" data-i18n="privacy"></p>
+
+  <dialog id="photoDlg" class="photo-dlg">
+    <form method="dialog"><button class="close-x" aria-label="Close">×</button></form>
+    <img id="photoBig" alt="">
+  </dialog>
+
+  <dialog id="settingsDlg">
+    <form method="dialog" class="settings">
+      <h2 data-i18n="settings">Settings</h2>
+      <label><span data-i18n="reminder">Reminder, minutes before</span>
+        <input id="setReminder" type="number" min="0" max="10080" step="5" inputmode="numeric">
+      </label>
+      <fieldset>
+        <legend data-i18n="google">Google Calendar</legend>
+        <label><span data-i18n="clientId">Google OAuth client ID</span>
+          <input id="setClientId" type="text" autocomplete="off" spellcheck="false" placeholder="….apps.googleusercontent.com">
+        </label>
+        <small class="muted" data-i18n="clientIdHint"></small>
+        <div class="row-btns">
+          <button id="signInBtn" type="button" class="secondary" data-i18n="signIn">Connect</button>
+          <button id="cleanupBtn" type="button" class="secondary" data-i18n="cleanupNow">Remove past events now</button>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="ai">AI reader (optional)</legend>
+        <label><span data-i18n="aiKey">OpenRouter API key</span>
+          <input id="setAiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…">
+        </label>
+        <label><span data-i18n="aiModel">Model</span>
+          <input id="setAiModel" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <small class="muted" data-i18n="aiKeyHint"></small>
+      </fieldset>
+      <fieldset>
+        <legend data-i18n="learned">Remembered names</legend>
+        <ul id="learnedList" class="learned"></ul>
+        <button id="forgetBtn" type="button" class="secondary" data-i18n="forget">Forget</button>
+      </fieldset>
+      <p id="settingsMsg" class="msg" hidden></p>
+      <div class="row-btns end">
+        <button value="cancel" class="secondary" data-i18n="close">Close</button>
+        <button id="saveSettings" value="save" class="primary" data-i18n="save">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

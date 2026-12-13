@@ -1,0 +1,21 @@
+{
+  "name": "rehab-calendar",
+  "private": true,
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Photo of a rehab clinic receipt -> calendar (.ics). Static PWA, on-device OCR.",
+  "scripts": {
+    "vendor": "node tools/vendor.mjs",
+    "test": "node test/parser.test.mjs",
+    "ocr": "node test/ocr-samples.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/lit": "^1.0.0",
+    "heic-to": "^1.6.7",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
+    "tesseract.js": "^7.0.0"
+  }
+}
