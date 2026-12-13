@@ -1,6 +1,7 @@
 import { t, applyI18n } from './i18n.js';
 import { store } from './store.js';
 import { readReceipt } from './ocr.js';
+import { snapProcedure, trustedNames, similarity } from './parser.js';
 import { readWithAI } from './ai.js';
 import * as gcal from './gcal.js';
 import { buildIcs } from './ics.js';
@@ -78,6 +79,7 @@ function runOcr(r) {
       r.data = await readReceipt(r.file, { ...known(), onStatus: (key, p) => { r.status = key; if (p != null) r.progress = p; updateStatus(r); } });
       if (!r.data.address) r.data.address = store.get('addrs', [])[0] || '';
       r.status = 'done';
+      snapBatchNames();
     } catch (e) {
       console.error(e);
       r.status = 'failed'; r.error = String(e?.message || e);
@@ -104,6 +106,26 @@ function runAi(r, { fallback = false } = {}) {
     render();
   });
   render();
+}
+
+// Garbled procedure names (curled paper, OCR) -> the same name read cleanly on other receipts of this batch
+// or confirmed earlier. Names the user typed are never changed.
+function snapBatchNames() {
+  const done = receipts.filter((r) => r.data && r.data.source !== 'ai');
+  // Addresses too: the one read identically on several receipts (or confirmed earlier) wins over a misread copy.
+  const addrs = trustedNames(store.get('addrs', []), done.map((r) => r.data.address));
+  for (const r of done) {
+    const a = r.data.address;
+    if (r.data.addressEdited || !a || addrs.includes(a)) continue;
+    const best = addrs.map((k) => [similarity(a, k), k]).sort((x, y) => y[0] - x[0])[0];
+    if (best && best[0] >= 0.7) r.data.address = best[1];
+  }
+  const canon = trustedNames(store.get('procs', []), done.flatMap((r) => r.data.items.map((it) => it.procedure)));
+  for (const r of done) for (const it of r.data.items) {
+    if (it.edited || canon.includes(it.procedure)) continue;
+    const s = snapProcedure(it.procedure, canon);
+    if (s.snapped) { it.procedure = s.name; it.flags.procedure = !s.sure; }
+  }
 }
 
 // ---------- render ----------
@@ -166,7 +188,7 @@ function renderCard(r) {
   card.append(el('p', { class: 'muted' }, t('reviewHint')));
   card.append(el('div', { class: 'fields' },
     d.multiDate ? null : input(d.date, { type: 'date', flag: d.flags?.date, label: t('date'), onchange: (v) => (d.date = v) }),
-    input(d.address, { flag: !d.address, label: t('location'), list: 'addrList', onchange: (v) => (d.address = v) }),
+    input(d.address, { flag: !d.address, label: t('location'), list: 'addrList', onchange: (v) => { d.address = v; d.addressEdited = true; } }),
   ));
   const items = el('div', { class: 'items' });
   if (!d.items.length) items.append(el('p', { class: 'muted' }, t('noItems')));
@@ -175,7 +197,7 @@ function renderCard(r) {
       d.multiDate ? input(it.date, { type: 'date', flag: it.flags?.date, label: t('date'), onchange: (v) => (it.date = v) }) : null,
       input(it.start, { type: 'time', flag: it.flags?.start, label: t('start'), onchange: (v) => (it.start = v) }),
       input(it.end, { type: 'time', flag: it.flags?.end, label: t('end'), onchange: (v) => (it.end = v) }),
-      input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => (it.procedure = v) }),
+      input(it.procedure, { flag: it.flags?.procedure, label: t('procedure'), list: 'procList', cls: 'proc', onchange: (v) => { it.procedure = v; it.edited = true; } }),
       el('button', { type: 'button', class: 'del', title: t('delRow'), 'aria-label': t('delRow'), onclick: () => { d.items.splice(k, 1); render(); } }, '×'),
     ));
   });

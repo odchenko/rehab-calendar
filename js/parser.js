@@ -106,16 +106,35 @@ export function cleanProcedure(s) {
     .replace(/^[^A-Za-zĄČĘĖĮŠŲŪŽąčęėįšųūž]+/, '') // leading noise like "| ", "„m "
     .replace(/^(?:\S{1,2}\s+)+(?=[A-ZĄČĘĖĮŠŲŪŽ][a-ząčęėįšųūž]{3,})/, '') // margin junk "A Vertikali", "ss Anbulatorine"
     .replace(/\s+[|„"'`~_]+\s*$/, '')
+    .replace(/(?:\s+[a-ząčęėįšųūž]{1,2})+\s*$/, '') // trailing OCR crumbs "BONUSAS a of", "5 kartai iš"
     .replace(/(?:\+\s*|\s[t+])[1lI|]a[zZ2]\b/g, ' +laz').replace(/\s+\+laz/, ' +laz') // "+1az" / "+1a2" / "tlaz" -> "+laz"
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 // Snap a noisy procedure name to one the user already confirmed on this device (learned list).
+// "Vertikali vonia BONUSAS" vs "Vertikali vonia 5 kartai": same start, clearly different ending = another procedure.
+function differentTail(a, b) {
+  a = fold(a); b = fold(b);
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const ta = a.slice(i).trim(), tb = b.slice(i).trim();
+  return i >= 6 && ta.length >= 3 && tb.length >= 3 && similarity(ta, tb) < 0.5;
+}
+// Close match (>= 0.8), or a weaker one that is clearly closer to one name than to any other (then "sure" is false
+// and the field is shown yellow for checking).
 export function snapProcedure(name, known = []) {
-  let best = null, bs = 0;
-  for (const k of known) { const s = similarity(name, k); if (s > bs) { bs = s; best = k; } }
-  return bs >= 0.8 ? { name: best, snapped: bs < 1 } : { name, snapped: false };
+  const sc = [...new Set(known)].filter((k) => !differentTail(name, k)).map((k) => [similarity(name, k), k]).sort((a, b) => b[0] - a[0]);
+  const [bs, best] = sc[0] || [0, null], second = sc[1]?.[0] || 0;
+  if (bs >= 0.8 || (bs >= 0.6 && bs - second >= 0.08)) return { name: best, snapped: bs < 1, sure: bs >= 0.85 };
+  return { name, snapped: false, sure: true };
+}
+
+// Names to snap to: confirmed earlier on this device, plus names read identically on 2+ receipts of this batch.
+export function trustedNames(known, batchNames) {
+  const count = new Map();
+  for (const n of batchNames) { const k = n.trim(); if (k) count.set(k, (count.get(k) || 0) + 1); }
+  return [...new Set([...known, ...[...count].filter(([, c]) => c >= 2).map(([n]) => n)])];
 }
 
 const isOrderLine = (f) => timesIn(f).length < 2 && (
@@ -161,9 +180,11 @@ export function parseReceipt(text, { knownProcedures = [], knownAddresses = [] }
   if (!isNaN(hi)) res.blockEnd = fromMin(hi); else { res.flags.blockEnd = true; }
   if (isNaN(lo) || isNaN(hi)) res.warnings.push('block');
 
-  // Address line: "<street> g. 12 - 4, <city>" (street + number + city).
+  // Address line: "<street> g. 12 - 4, <city>" (street + number + city): in the header, or in the contacts
+  // printed under the receipt (the header is often cut off or covered on photos).
+  const addrIdx = dateIdx >= 0 ? dateIdx : blockIdx >= 0 ? blockIdx : end;
   res.addressCandidates = lines
-    .filter((l, i) => i < (dateIdx >= 0 ? dateIdx : end) && /\bg\.?\s*\d+/.test(F[i]) && /[a-z]{4,}/.test(F[i].replace(/.*\d/, '')))
+    .filter((l, i) => (i < addrIdx || i >= end) && /\bg\.?\s*\d+/.test(F[i]) && /[a-z]{4,}/.test(F[i].replace(/.*\d/, '')))
     .map(cleanAddress);
   res.address = bestAddress(res.addressCandidates, knownAddresses);
 
@@ -220,16 +241,52 @@ export function parseReceipt(text, { knownProcedures = [], knownAddresses = [] }
     }
   }
   if (!isNaN(lo) && items.length && items[0].startMin !== lo) items[0].flags.start = true;
-  res.items = items.map((it) => ({
+  res.items = dropEchoes(items.map((it) => ({
     start: it.startMin !== undefined && !isNaN(it.startMin) ? fromMin(it.startMin) : '',
     end: '',
     procedure: it.procedure,
     flags: { ...it.flags, end: false },
-  }));
+  })));
   if (!items.length) res.warnings.push('items');
   // Clinic phones from the "cancel 24h ahead" note (used in the event description).
   res.phones = [...new Set((text.match(/\+\d{3}\s?\d{3}\s?\d{5}/g) || []).map((x) => x.replace(/\s/g, '').replace(/^(\+\d{3})/, '$1 ')))];
   return res;
+}
+
+// Same name, allowing OCR typos and a missing tail ("Vertikali vonia" / "Vartikali vonia 5 kartai"):
+// word by word, every word of the shorter name must match the word at the same place in the longer one.
+// Different last words ("... MAS" / "... StimaWel", "Proc A" / "Proc B") mean different procedures.
+function sameName(a, b) {
+  const wa = fold(a).split(/\s+/).filter(Boolean), wb = fold(b).split(/\s+/).filter(Boolean);
+  if (!wa.length || !wb.length) return false;
+  const [x, y] = wa.length <= wb.length ? [wa, wb] : [wb, wa];
+  if (x.join(' ').length < 8) return false;
+  return x.every((w, i) => (w.length <= 2 || y[i].length <= 2 ? w === y[i] : similarity(w, y[i]) >= 0.6));
+}
+// A procedure line read twice (split or broken "U.sakymo laikas" line) becomes a second item with a guessed time.
+// Drop such echoes: a neighbour with the same name whose start was guessed.
+function dropEchoes(items) {
+  const out = [];
+  for (const it of items) {
+    const prev = out[out.length - 1];
+    // Time read but the name went to a second row that got a guessed time: one procedure.
+    const split = prev && ((!prev.procedure.trim() && it.flags.start && !prev.flags.start) || (!it.procedure.trim() && prev.flags.start && !it.flags.start));
+    if (split) {
+      const keep = prev.flags.start ? it : prev;
+      keep.procedure = prev.procedure.trim() ? prev.procedure : it.procedure;
+      keep.flags.procedure = (prev.procedure.trim() ? prev : it).flags.procedure;
+      out[out.length - 1] = keep;
+      continue;
+    }
+    if (prev && sameName(prev.procedure, it.procedure) && (it.flags.start || prev.flags.start)) {
+      const keep = prev.flags.start && !it.flags.start ? it : prev;
+      if (it.procedure.length > keep.procedure.length && !it.flags.procedure) keep.procedure = it.procedure;
+      out[out.length - 1] = keep;
+      continue;
+    }
+    out.push(it);
+  }
+  return out;
 }
 
 // "11:30" read for "16:30": try every single-digit change, keep those strictly inside (lo, hi)
@@ -286,6 +343,7 @@ export function mergeParses(parses) {
       if (fix) it.start = fix;
     }
   });
+  best.items = dropEchoes(best.items);
   best.warnings = best.warnings.filter((w) => !(w === 'date' && best.date));
   return best;
 }

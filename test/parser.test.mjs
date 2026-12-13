@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { parseReceipt, repairTime, mergeParses } from '../js/parser.js';
 
-const t = (name, fn) => { try { fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n', e.message); process.exitCode = 1; } };
+const t = async (name, fn) => { try { await fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n', e.message); process.exitCode = 1; } };
 const rows = (p) => p.items.map((i) => [i.start, i.procedure]);
 
 const clean = `UAB "Pavyzdine klinika"
@@ -103,4 +103,31 @@ t('date day recovered from a re-read without dashes', async () => {
   assert.equal(dayFromDigits('o data: 2031-04-', 'no datas 20310422'), '2031-04-22');
   assert.equal(dayFromDigits('op data: 2031-04~', 'no data: 203104017'), '2031-04-17');
   assert.equal(dayFromDigits('data: 2031-04-', 'ata: 2031313322'), '');
+});
+
+t('a procedure read twice is not a second event', () => {
+  const p = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 15:30 iki 18:30\nU.sakymo laikas: 15:30\nVertikali vonia\nLaikas:\nVartikali vonia 5 kartai\nU.sakymo laikas: 16:30\nProc B\nU.sakymo laikas: 18:00\nProc C\nJei negalesite atvykti`);
+  assert.deepEqual(rows(p).map((r) => r[0]), ['15:30', '16:30', '18:00']);
+  assert.equal(p.items[0].procedure, 'Vartikali vonia 5 kartai');
+});
+
+t('garbled names snap to names read cleanly on other receipts', async () => {
+  const { snapProcedure, trustedNames } = await import('../js/parser.js');
+  const canon = trustedNames([], ['Kineziterapija grupine', 'Kineziterapija grupine', 'Masazas nugaros', 'Masazas nugaros', 'Magnetoterapija 10 kartu']);
+  assert.deepEqual(canon, ['Kineziterapija grupine', 'Masazas nugaros']);
+  assert.equal(snapProcedure('Kinez terap a grupine', canon).name, 'Kineziterapija grupine');
+  assert.equal(snapProcedure('Magnetoterapija 10 kartu', canon).name, 'Magnetoterapija 10 kartu');
+});
+
+t('a different procedure with the same first words is not snapped', async () => {
+  const { snapProcedure } = await import('../js/parser.js');
+  const known = ['Masazas nugaros 10 kartu', 'Reabilitacija grupine MAS', 'Reabilitacija grupine Stima +laz'];
+  assert.equal(snapProcedure('Masazas nugaros PREMIJA', known).name, 'Masazas nugaros PREMIJA');
+  assert.equal(snapProcedure('Reabilitacija grupine Stima', known).name, 'Reabilitacija grupine Stima +laz');
+  assert.equal(snapProcedure('Reab itac ja grupine MAS', known).name, 'Reabilitacija grupine MAS');
+});
+
+t('time and name split into two rows become one procedure', () => {
+  const p = parseReceipt(`Priminimas\nU.sakymo data: 2031-05-02\nLaikas: 15:30 iki 18:30\nU.sakymo laikas: 15:30\nLaikas:\nVonia 5 kartai\nU.sakymo laikas: 16:30\nProc B\nU.sakymo laikas: 18:00\nProc C\nJei negalesite atvykti`);
+  assert.deepEqual(rows(p), [['15:30', 'Vonia 5 kartai'], ['16:30', 'Proc B'], ['18:00', 'Proc C']]);
 });

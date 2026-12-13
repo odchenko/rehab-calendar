@@ -5,7 +5,7 @@
 import { loadBitmap } from './ocr.js';
 import { bestAddress, snapProcedure } from './parser.js';
 
-const prompt = (today) => `Find every appointment, visit, procedure or other dated event in this photo of a document
+export const prompt = (today) => `Find every appointment, visit, procedure or other dated event in this photo of a document
 (appointment receipt, reminder slip, letter, referral, schedule, screenshot…). Today is ${today}.
 Return JSON only, no prose:
 {"events":[{"date":"YYYY-MM-DD","start":"HH:MM","end":"HH:MM or \\"\\"","title":"...","location":"...","notes":"..."}],
