@@ -1,7 +1,7 @@
 {
   "name": "Snap to Calendar",
   "short_name": "Snap Calendar",
-  "description": "Photo of an appointment or any document with dates → calendar events.",
+  "description": "Photo of anything with dates → calendar events.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
