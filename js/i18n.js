@@ -98,6 +98,7 @@ const S = {
     addName: '+ Add name',
     addAddress: '+ Add address',
     namesSaved: '✓ Saved.',
+    shareNothing: (n, fields, err) => `The shared photo did not arrive (files: ${n ?? '?'}, fields: ${fields ?? '?'}${err ? ', ' + err : ''}). Use Add photos instead.`,
     originalName: 'Original',
     forgotten: 'Forgotten.',
     privacy: 'Photos are read on this phone. Nothing is uploaded unless you use the AI reader.',

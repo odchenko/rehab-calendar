@@ -534,6 +534,10 @@ async function takeSharedPhotos() {
       files.push(new File([blob], decodeURIComponent(res.headers.get('X-Name') || 'photo.jpg'), { type: blob.type || 'image/jpeg' }));
     }
     if (files.length) addFiles(files);
+    else {
+      const q = new URLSearchParams(location.search);
+      msg(t('shareNothing', q.get('shared'), q.get('fields'), q.get('err') || ''), 'error');
+    }
     for (const req of reqs) await cache.delete(req); // only once they are on screen
     history.replaceState(null, '', location.pathname);
   } finally { takingShared = false; }
